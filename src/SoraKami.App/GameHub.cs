@@ -682,7 +682,7 @@ public sealed class GameHub : IDisposable
                     Session?.Look();
                     OpenAgain(open: true);
                     if (away) Session?.Away(panel);
-                    else Session?.Here();
+                    else Session?.Here(covered: PanelOpen);
                     if (!away && _measuring is null && _measureFailures is > 0 and < 3) StartMeasuring();
                     // Nobody looks at a launcher for a minute, so this is the program that mods go beside.
                     if (!away && ++_looks % 15 == 0) Session?.OnScreen(Handheld.RefreshHz());

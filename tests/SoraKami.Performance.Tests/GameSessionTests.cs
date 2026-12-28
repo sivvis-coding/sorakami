@@ -808,6 +808,26 @@ public class GameSessionTests : InFolder
     }
 
     [Fact]
+    public void With_the_panel_over_it_nobody_says_that_a_game_ignores_the_limit()
+    {
+        var s = Session(new(40));
+        void Run(double fps, double seconds) { for (double t = 0; t < seconds * 1000; t += 1000 / fps) s.Add(new("g", 1, 1000 / fps, 5, 5, false, ScreenMode.Window)); }
+        s.Here(covered: true);
+        Run(115, 21);
+        Assert.Equal((false, false, false), (s.State.Doubtful, s.State.Ignored, s.Escapes));
+        Assert.Equal(115, s.State.Stats.AvgFps, 0); // it is still measured
+        Run(115, 3);
+        s.Here();
+        Run(40, 6); // what was left of that window does not count
+        Assert.False(s.State.Doubtful);
+        Run(115, 11);
+        Assert.Equal((true, true), (s.State.Ignored, s.Escapes));
+        s.Here(covered: true); // they come to read it, so it stays
+        Run(115, 6);
+        Assert.True(s.State.Ignored);
+    }
+
+    [Fact]
     public void Nobody_ignores_a_limit_that_is_not_there()
     {
         var s = Session(new(null, Free: true));

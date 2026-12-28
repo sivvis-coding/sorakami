@@ -191,7 +191,7 @@ public sealed class GameSession
                 _over = 0; // it was measured with the limit before
             }
             else if (_watts is not null && TakeAway(stats)) _over = 0;
-            else _over = _limiter == Limiter.Us && _keeper.Cap is { } cap && stats.AvgFps > cap * WellOver ? _over + 1 : 0;
+            else if (!_covered) _over = _limiter == Limiter.Us && _keeper.Cap is { } cap && stats.AvgFps > cap * WellOver ? _over + 1 : 0;
             Tell(stats);
         }
     }
@@ -291,7 +291,18 @@ public sealed class GameSession
     }
 
     /// <summary>The game is in front. Call it at every look too.</summary>
-    public void Here() { lock (_lock) if (!_ended) Return(); }
+    /// <param name="covered">With the panel over it. In a window that takes from it the limit of the driver, and it is not the game that ignores it.</param>
+    public void Here(bool covered = false)
+    {
+        lock (_lock)
+        {
+            if (_ended) return;
+            if (_covered && !covered) _windows.Clear(); // part of it was with the panel
+            _covered = covered;
+            Return();
+        }
+    }
+    private bool _covered;
 
     // A notice may take the front for a moment, and the watts are not worth moving for that.
     private const int LooksToLend = 2;
