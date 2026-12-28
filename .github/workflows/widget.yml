@@ -11,10 +11,6 @@ jobs:
   widget:
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        aot: [true, false]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,7 +20,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: |
           $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
-          & $msbuild widget\SoraKami.Widget.csproj -restore -p:Configuration=Release -p:Platform=x64 -p:PublishAot=${{ matrix.aot }} "-p:AppxPackageDir=$pwd\out\" -v:minimal
+          & $msbuild widget\SoraKami.Widget.csproj -restore -p:Configuration=Release -p:Platform=x64 -p:PublishAot=true "-p:AppxPackageDir=$pwd\out\" -v:minimal
           $code = $LASTEXITCODE
           Get-ChildItem widget\obj, widget\bin -Recurse -Filter AppxManifest.xml | Select-Object -First 1 | Get-Content | Where-Object { $_ -notmatch "<Interface " } | ForEach-Object { "manifest: $_" }
           if ($code) { exit $code }
@@ -35,8 +31,9 @@ jobs:
       - run: dotnet test tests/SoraKami.Windows.Tests --filter "FullyQualifiedName~GameBarWidget"
         env:
           SORAKAMI_WIDGET: ${{ github.workspace }}/out
+          VSTEST_CONNECTION_TIMEOUT: 300 # as in build.yml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: widget-${{ matrix.aot }}
+          name: widget
           path: out

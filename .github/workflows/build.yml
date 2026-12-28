@@ -1,13 +1,41 @@
 name: build
 on:
   push:
+    branches: [main, next]
   pull_request:
+  workflow_call: # each version passes through here too
 permissions:
   contents: read
+env:
+  VSTEST_CONNECTION_TIMEOUT: 300 # some machines of GitHub take more than the usual 90 seconds to begin
 jobs:
-  test:
+  # The tests of the screens go one after another, so they are shared out among several machines.
+  part:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: modules
+            tests: FullyQualifiedName!~SoraKami.App.Tests.
+          - name: screens
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName~.ScreenTests.
+          - name: tuning
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName~.TuningTests.
+          - name: hub
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName~.HubTests.|FullyQualifiedName~.CallTests.
+          - name: talking
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName~.AssistantTests.|FullyQualifiedName~.VoiceTests.
+          # Whatever is in none of the others, so that a new class is never left out.
+          - name: rest
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName!~.ScreenTests.&FullyQualifiedName!~.TuningTests.&FullyQualifiedName!~.HubTests.&FullyQualifiedName!~.CallTests.&FullyQualifiedName!~.AssistantTests.&FullyQualifiedName!~.VoiceTests.
+    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -15,5 +43,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test --blame-hang-timeout 5m --blame-hang-dump-type none # a test that never ends is named, and does not hold the rest
+      # A test that never ends is named, and does not hold the rest. The log says how long each one takes.
+      - run: dotnet test ${{ matrix.project }} --filter "${{ matrix.tests }}" --logger "console;verbosity=normal" --blame-hang-timeout 5m --blame-hang-dump-type none
       - run: tools/smoke.ps1 src/SoraKami.App/bin/Debug/net10.0/SoraKami.exe
+        if: matrix.name == 'modules'
+  # The one that main asks for. If it were skipped, GitHub would take it for good.
+  test:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.part.result }}" = success
