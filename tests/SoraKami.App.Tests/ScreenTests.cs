@@ -139,6 +139,54 @@ public class ScreenTests
         Assert.Equal((headline, Diagnosis.WhatLimits(FrameStats.Empty with { Limit = stops, AvgFps = fps }, 40)), (s.Game.Performance.Headline, s.Game.Performance.Detail));
     }
 
+    [AvaloniaTheory, InlineData(0, 0), InlineData(1080, 620), InlineData(1280, 672), InlineData(860, 430)]
+    public void Nothing_moves_under_the_finger_when_what_it_says_changes(int width, int height)
+    {
+        using var s = new Stage();
+        s.Handheld.WithWatts();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.MoreOptions = true;
+        if (width > 0) s.Show((width, height));
+        s.StartGame("Full");
+        if (width == 0) s.ShowWidget();
+        var fps = width == 0 ? s.Widget.Game!.Performance : s.Game.Performance;
+        var panel = s.Window!.GetVisualDescendants().OfType<FpsPanel>().Single(p => p.IsEffectivelyVisible);
+        var whole = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Ver más");
+        double[] Places() => [.. panel.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b != whole && b.Content as string is not "Volver a ponerlo").Select(b => b.TranslatePoint(default, panel)!.Value.Y)];
+        void Play(double seconds) { foreach (var f in s.Handheld.Play(seconds)) s.Hub.Session!.Add(f); s.Settle(); }
+        var (places, said) = (Places(), new HashSet<string>());
+        void Same(string headline)
+        {
+            Assert.StartsWith(headline, fps.Headline);
+            Assert.True(said.Add(fps.Detail));
+            Assert.Equal(places, Places());
+            var texts = panel.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToArray();
+            Assert.All(texts, t => Assert.True(t.TextLayout.Height <= t.Bounds.Height + .5, t.Text)); // and each one is whole in its place, or says that there is more
+            Assert.Equal(whole.IsVisible, texts.Single(t => t.Text == fps.Detail).TextLayout.TextLines.Any(l => l.HasCollapsed));
+            s.Shot($"card-{width}-{said.Count}");
+        }
+
+        Same("Midiendo…");
+        Play(6);
+        Same("No llega a 60");
+        Play(30);
+        Same("Ajustado a 40");
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Cap = new(true, 1000) };
+        Play(20);
+        Assert.True(fps.CanPutBack);
+        Same("Tu límite de 60 no está puesto");
+        fps.PutBackCommand.Execute(null);
+        (s.Handheld.Deaf, s.Handheld.Screen, s.Handheld.Capable) = (true, ScreenMode.Window, 110);
+        Play(20);
+        Same("Este juego no hace caso al límite");
+        Assert.True(whole.IsVisible || width != 0);
+        if (!whole.IsVisible) return;
+        whole.Command!.Execute(null);
+        s.Settle();
+        Assert.Equal(fps.Detail, width == 0 ? s.Widget.Toast : s.Main.Toast);
+        Assert.Equal(places, Places());
+    }
+
     [AvaloniaTheory, InlineData(true), InlineData(false)]
     public void A_limit_of_another_program_is_not_taken_for_what_the_player_chose(bool inThePanel)
     {
@@ -365,8 +413,140 @@ public class ScreenTests
     {
         using var s = new Stage().Show();
         s.Press(Pad.Right, Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute("Quality");
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en alto en su menú, si tiene esa opción. De los FPS me encargo yo.", tab.ModeText);
+        void Played(double fps) { s.Hub.Log.Add(new(s.Game.Game.Profile.Id, DateTimeOffset.Now, 10, 60, 60, FrameStats.Empty with { Frames = 5000, AvgFps = fps, CapableFps = fps }, s.Handheld.Now([], null))); tab.Refresh(); }
+        Played(58); // and it stays: it is still in their hands
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en alto en su menú, si tiene esa opción. Ahora va a 58 FPS.", tab.ModeText);
+        tab.PlayCommand.Execute("Performance");
+        Played(30);
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en bajo en su menú, si tiene esa opción. Ahora va a 30 FPS.", tab.ModeText);
+    }
+
+    /// <summary>As Xbox mode does with whatever comes to the front, 15 to 31 ms after it.</summary>
+    [AvaloniaFact]
+    public async Task The_panel_goes_back_to_its_side_if_it_is_moved_as_it_comes()
+    {
+        using var s = new Stage();
+        s.ShowWidget();
+        var panel = s.Window!;
+        var place = panel.Position;
+        Assert.Equal(panel.Screens.Primary!.Bounds.Right, place.X + (int)Math.Ceiling(panel.Width * panel.Screens.Primary.Scaling));
+        void Moved() { panel.Position = new(405, 0); s.Settle(); }
+        Moved();
+        Assert.Equal(place, panel.Position);
+        await Task.Delay(TimeSpan.FromSeconds(2.1));
+        Moved();
+        Assert.NotEqual(place, panel.Position); // after a while it may be put elsewhere
+        s.Toggle();
+        s.Toggle();
+        Assert.Equal(place, panel.Position);
+    }
+
+    [AvaloniaFact]
+    public void Without_knowing_the_mode_of_the_console_it_says_why_there_are_no_watts_to_save()
+    {
+        using var s = new Stage();
+        s.Handheld.WithWatts();
+        s.Show();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Press(Pad.A);
+        var tab = s.Game.Performance;
+        Assert.Equal((true, true, null), (tab.CanSave, tab.HasWatts, tab.WattsText));
+        s.Handheld.Asus.Picked = 7;
+        tab.Refresh();
+        Assert.Equal((false, true, "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. De otro modo no sé cuántos gasta."), (tab.CanSave, tab.HasWatts, tab.WattsText));
+        s.Handheld.Power = null; // another machine
+        tab.Refresh();
+        Assert.False(tab.HasWatts);
+    }
+
+    [AvaloniaFact]
+    public void A_title_screen_says_nothing_of_how_a_mode_goes()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
         s.Game.Performance.PlayCommand.Execute("Quality");
-        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en alto en su menú. De los FPS me encargo yo.", s.Game.Performance.ModeText);
+        s.Hub.Tick();
+        s.StartGame("Full");
+        s.Handheld.Capable = 90;
+        foreach (var f in s.Handheld.Play(100)) s.Hub.Session!.Add(f);
+        s.Settle();
+        s.Game.Performance.Refresh();
+        Assert.Equal("Listo. Juega un rato y te digo cómo va.", s.Game.Performance.ModeText);
+        foreach (var f in s.Handheld.Play(100)) s.Hub.Session!.Add(f);
+        s.Settle();
+        s.Game.Performance.Refresh();
+        Assert.Equal("Va a 60 FPS también en Calidad.", s.Game.Performance.ModeText);
+    }
+
+    [AvaloniaTheory, InlineData(false), InlineData(true)]
+    public void One_mode_after_the_other_ends_as_that_mode_alone(bool moved)
+    {
+        using var s = new Stage([Pretty]);
+        const string Light = "[Video]\nMode=1\nShadows=Q_LOW\nTextures=LOW\nBlur=1\nFar=0.500000\n";
+        File.WriteAllText(s.SettingsPath, Light);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        void Pick(string mode) { tab.PlayCommand.Execute(mode); s.Hub.Tick(); s.Settle(); }
+        Pick("Performance");
+        Assert.Equal(Light, File.ReadAllText(s.SettingsPath));
+        Pick("Quality");
+        Assert.Contains("Shadows=Q_HIGH\nTextures=HIGH", File.ReadAllText(s.SettingsPath));
+        if (moved) File.WriteAllText(s.SettingsPath, File.ReadAllText(s.SettingsPath).Replace("Q_HIGH", "Q_VERY_HIGH")); // in the menu of the game
+        else tab.PickCommand.Execute("40"); // the limit has nothing to do with it
+        Pick("Performance");
+        Assert.Equal(moved ? Light.Replace("Q_LOW", "Q_MEDIUM") : Light, File.ReadAllText(s.SettingsPath));
+        tab.UndoCommand.Execute(null);
+        Assert.Null(s.Hub.Saved("full").Own);
+    }
+
+    [AvaloniaFact]
+    public void Once_a_mode_has_gone_further_it_does_not_come_back_by_itself()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas.Replace("Q_MEDIUM", "Q_VERY_HIGH"));
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        void Pick(string mode) { tab.PlayCommand.Execute(mode); s.Hub.Tick(); s.Settle(); }
+        void Played(double fps) { s.Hub.Log.Add(new("full", DateTimeOffset.Now, 10, 60, 60, FrameStats.Empty with { Frames = 5000, AvgFps = fps, CapableFps = fps, GpuShare = .98, Limit = Limit.Gpu }, s.Handheld.Now([], null))); tab.Refresh(); }
+        string Shadows() => File.ReadAllLines(s.SettingsPath).Single(l => l.StartsWith("Shadows="));
+        Pick("Performance");
+        Assert.Equal("Shadows=Q_MEDIUM", Shadows());
+        Played(45);
+        Assert.Equal("Va a 45 FPS. Pulsa Rendimiento otra vez y le saco más.", tab.ModeText);
+        Pick("Performance"); // first, frames in between
+        Pick("Performance"); // twice, and nobody has played yet
+        Assert.Equal(("Shadows=Q_MEDIUM", true), (Shadows(), s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+        Played(45);
+        Pick("Performance");
+        Assert.Equal(("Shadows=Q_LOW", true), (Shadows(), s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+        Played(50);
+        Assert.Equal("Este juego da para 50 FPS como mucho.", tab.ModeText);
+        Assert.Equal("Shadows=Q_LOW", Shadows());
+        Played(62);
+        Pick("Performance"); // and now that it holds
+        Assert.Equal(("Shadows=Q_LOW", true), (Shadows(), s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+        Pick("Quality");
+        Pick("Performance");
+        Assert.Equal("Shadows=Q_MEDIUM", Shadows()); // from the beginning
+    }
+
+    [AvaloniaFact]
+    public void Below_the_lowest_limit_it_is_not_said_to_be_steady()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        s.Game.Performance.PlayCommand.Execute("Quality");
+        s.Hub.Tick();
+        s.StartGame("Full");
+        s.Handheld.Capable = 25;
+        foreach (var f in s.Handheld.Play(60)) s.Hub.Session!.Add(f);
+        s.Settle();
+        Assert.Equal(("No llega a 30", "Ni con el límite en 30 va estable: va a 25. Lo que frena es la gráfica: bajar resolución o calidad sí ayuda."), (s.Game.Performance.Headline, s.Game.Performance.Detail));
     }
 
     [AvaloniaFact]
@@ -481,7 +661,7 @@ public class ScreenTests
         var tab = s.Widget.Game!.Performance;
         tab.PlayCommand.Execute("Quality");
         List<string> told = [];
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Plug(s, battery: true);
         Assert.Equal((60, true, null), (s.Hub.Session!.State.Cap, tab.IsQuality, tab.OtherText)); // nothing has been chosen here, so it is the same
         Assert.Empty(told);
@@ -1148,10 +1328,13 @@ public class ScreenTests
         s.StartGame("Full");
         s.Handheld.Deaf = true;
         s.Handheld.Capable = 115;
-        foreach (var f in s.Handheld.Play(12)) s.Hub.Session!.Add(f);
+        foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
+        s.Settle();
+        Assert.Equal(("Va por encima del límite", "115"), (s.Game.Performance.Headline, s.Game.Performance.Fps)); // it may be a moment, but it is not well
+        foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal(("Este juego no hace caso al límite", "115"), (s.Game.Performance.Headline, s.Game.Performance.Fps));
-        Assert.Equal("El driver tiene puesto el límite de 40, pero el juego va a 115. Si el juego tiene su propio límite de FPS, ponlo en 40 en sus opciones.", s.Game.Performance.Detail);
+        Assert.Equal("El driver dice que el límite es 40, pero el juego va a 115. Elige aquí los FPS otra vez, por si otro programa lo ha cambiado. Si el juego tiene su propio límite de FPS, ponlo en 40 en sus opciones.", s.Game.Performance.Detail);
         s.Shot("ignored");
         s.Handheld.Screen = ScreenMode.Window;
         foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
@@ -1160,5 +1343,37 @@ public class ScreenTests
         Assert.Contains("Pantalla: en ventana o sin bordes", Facts.Now(s.Hub));
         Assert.Contains(s.Game.Performance.Advice, a => a.Title == "Pon el juego en pantalla completa exclusiva");
         s.Shot("ignored-window");
+    }
+
+    /// <summary>With the panel over it, a game that had the screen for itself goes on in a window and without its limit. It is because of us.</summary>
+    [AvaloniaFact]
+    public void With_the_panel_over_it_nobody_judges_the_limit()
+    {
+        using var s = new Stage();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(40));
+        s.StartGame("Full");
+        s.Handheld.Screen = ScreenMode.Exclusive;
+        foreach (var f in s.Handheld.Play(12)) s.Hub.Session!.Add(f);
+        s.ShowWidget();
+        var tab = s.Widget.Game!.Performance;
+        void Plays(int looks) { for (int i = 0; i < looks; i++) { foreach (var f in s.Handheld.Play(2)) s.Hub.Session!.Add(f); s.Hub.Tick(); } s.Settle(); }
+        (s.Handheld.Deaf, s.Handheld.Capable, s.Handheld.Screen) = (true, 115, ScreenMode.Window);
+        Plays(15); // Windows says that the game is in front all the while
+        Assert.Equal(("Va fino", ScreenMode.Exclusive), (tab.Headline, s.Hub.Session!.State.Screen));
+        Assert.DoesNotContain(tab.Advice, a => a.Title.StartsWith("Pon el juego en"));
+
+        s.Widget.HideCommand.Execute(null);
+        (s.Handheld.Deaf, s.Handheld.Screen) = (false, ScreenMode.Exclusive);
+        Plays(6);
+        Assert.Equal((false, ScreenMode.Exclusive), (s.Hub.Session!.State.Ignored, s.Hub.Session.State.Screen));
+        Assert.InRange(s.Hub.Session.Recent(1)[0], 39, 41); // it measures again
+
+        // Any other game goes on as it was, and may be played with the panel beside it.
+        s.Handheld.Screen = ScreenMode.Window;
+        Plays(6);
+        int measured = s.Hub.Session.Recent(1000).Count;
+        s.Toggle();
+        Plays(6);
+        Assert.True(s.Hub.Session.Recent(1000).Count > measured);
     }
 }

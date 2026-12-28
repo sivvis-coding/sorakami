@@ -5,7 +5,8 @@ namespace SoraKami.Windows;
 
 /// <param name="Folder">Where it is installed.</param>
 /// <param name="Build">Changes with every update, so it tells whether the game is still the same.</param>
-public sealed record InstalledGame(int AppId, string Name, string Folder, string? Build);
+/// <param name="Downloading">Steam has yet to finish with it, and until then it does not open it.</param>
+public sealed record InstalledGame(int AppId, string Name, string Folder, string? Build, bool Downloading = false);
 
 /// <summary>Reads which Steam games are installed, on every disk. It only reads Steam's own files.</summary>
 public static partial class SteamLibrary
@@ -36,10 +37,18 @@ public static partial class SteamLibrary
                 if (!int.TryParse(Value(text, "appid"), out var id) || NotGames.Contains(id)) continue;
                 if (Value(text, "name") is not { Length: > 0 } name || Value(text, "installdir") is not { Length: > 0 } dir) continue;
                 var folder = Path.Combine(apps, "common", dir);
-                if (Directory.Exists(folder)) games.TryAdd(id, new(id, name, folder, Value(text, "buildid")));
+                if (Directory.Exists(folder)) games.TryAdd(id, new(id, name, folder, Value(text, "buildid"), !IsWhole(text)));
             }
         }
         return [.. games.Values.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    // Steam makes the file and the folder as soon as it begins to download. With an update waiting the game is still whole, and has this
+    // among others. Without the line nobody knows, and then it is as before anybody looked.
+    private static bool IsWhole(string text)
+    {
+        const int Installed = 4;
+        return !int.TryParse(Value(text, "StateFlags"), out var state) || (state & Installed) != 0;
     }
 
     private static IEnumerable<string> Libraries(string steam)

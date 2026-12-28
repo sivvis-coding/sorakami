@@ -8,11 +8,13 @@ public class GameSessionTests : InFolder
         public List<DriverState> Writes = [];
         public bool Refuse;
         public int? RefuseCap;
+        /// <summary>What it says that the limit is, whatever it is.</summary>
+        public Setting? Stale;
         public bool HideCap, HideRis, Deaf, Halfway;
         public Action Dying = () => { };
         public string GpuName => "Fake";
         public IReadOnlyList<string> Problems => [];
-        public DriverState Read() => Deaf ? throw new DriverException("deaf") : Now with { Cap = HideCap ? null : Now.Cap, Ris = HideRis ? null : Now.Ris };
+        public DriverState Read() => Deaf ? throw new DriverException("deaf") : Now with { Cap = HideCap ? null : Stale ?? Now.Cap, Ris = HideRis ? null : Now.Ris };
         public (int, int) CapRange() => (15, 1000);
         public void Write(DriverState w)
         {
@@ -175,7 +177,7 @@ public class GameSessionTests : InFolder
         var s = Session(new(60));
         Play(s, 47, 16);
         Assert.NotNull(s.Lately());
-        for (int i = 0; i < 40 * 20; i++) s.Add(new("g", 1, 25, 5, 8, false)); // it could do 125
+        for (int i = 0; i < 40 * 11; i++) s.Add(new("g", 1, 25, 5, 8, false)); // it could do 125
         Assert.Equal((40, null), (s.State.Cap, s.Lately()));
         for (int i = 0; i < 40 * 50; i++) s.Add(new("g", 1, 25, 5, 8, false));
         Assert.Equal((60, 60), (s.State.Cap, s.Lately()!.Cap));
@@ -401,6 +403,16 @@ public class GameSessionTests : InFolder
         Assert.Contains("no lo toco", s.State.Message);
         Play(s, 60, 6); // and it keeps measuring
         Assert.True(s.State.Stats.Frames > 0);
+    }
+
+    [Fact]
+    public void A_while_in_another_window_does_not_lower_the_limit()
+    {
+        var s = Session(new(120));
+        Play(s, 118, 11);
+        for (int i = 0; i < 60; i++) { Play(s, 31, 2); s.Away(); }
+        Play(s, 118, 11);
+        Assert.Equal((120, new Setting(true, 120)), (s.State.Cap, _amd.Now.Cap!.Value));
     }
 
     [Fact]
@@ -674,6 +686,44 @@ public class GameSessionTests : InFolder
         Assert.StartsWith("Otro programa ha cambiado el límite", s.State.Message);
         s.End();
         Assert.Equal(theirs, _amd.Now.Cap);
+    }
+
+    /// <summary>As seen on the handheld: once another process has changed the limit, the driver goes on giving the one from before.</summary>
+    [Fact]
+    public void The_limit_that_the_player_picks_goes_in_although_the_driver_says_that_it_is_there()
+    {
+        _amd.Now = _amd.Now with { Cap = None };
+        var s = Session(new(60));
+        _amd.Stale = _amd.Now.Cap;
+        _amd.Now = _amd.Now with { Cap = None }; // by another program
+        s.SetPlan(new(60), limit: false); // something else has been chosen, so nobody asks for the limit
+        Assert.Equal(None, _amd.Now.Cap);
+        s.SetPlan(new(60));
+        Assert.Equal((new Setting(true, 60), true), (_amd.Now.Cap!.Value, s.Limits));
+        s.End();
+        Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed)); // and it is not taken for what there was before
+    }
+
+    [Fact]
+    public void Without_a_way_back_nothing_is_sent()
+    {
+        _amd.Now = _amd.Now with { Cap = None };
+        _amd.Stale = new(true, 60);
+        var s = Session(new(60));
+        Assert.Equal((0, None), (_amd.Writes.Count, _amd.Now.Cap!.Value));
+        s.End();
+        Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed));
+    }
+
+    [Fact]
+    public void When_the_limit_goes_down_nobody_says_that_the_game_is_over_it()
+    {
+        var s = Session(new(60));
+        List<LiveState> seen = [];
+        s.Changed += seen.Add;
+        Play(s, 50, 21);
+        Assert.Contains(seen, l => l.Cap == 40 && l.Message.StartsWith("No llega a 60"));
+        Assert.DoesNotContain(seen, l => l.Doubtful && l.Message.Length > 0);
     }
 
     [Fact]

@@ -38,7 +38,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("limite", "40"), ("ris", "50"), ("motionBlur", "0"));
         Assert.Equal((new Setting(true, 40), new Setting(true, 50)), (s.Handheld.Amd.State.Cap, s.Handheld.Amd.State.Ris));
         Assert.Equal(Original, Read(s));
@@ -95,7 +95,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("motionBlur", "0"));
         s.StartGame("Plain", 8); // with the other still behind
         Assert.Equal("Plain", s.Hub.Active!.Profile.Name);
@@ -175,6 +175,22 @@ public class HubTests
         Assert.Equal(new(new GamePlan(60, Auto: false), s.Hub.Saved("full").ExePath), s.Hub.Saved("full"));
     }
 
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void What_has_not_gone_back_is_told(bool open)
+    {
+        using var s = Playing();
+        var told = new List<string>();
+        s.Hub.Message += m => told.Add(m.Text);
+        Agree(s, ("motionBlur", "0"), ("renderScaleMin", "50"));
+        Close(s);
+        File.WriteAllText(s.SettingsPath, Read(s).Replace("Scale=50", "Scale=75")); // in the menu of the game
+        if (open) s.StartGame("Full");
+        var said = s.Hub.Undo(Full(s.Hub));
+        if (open) { Close(s); said = told[^1]; }
+        Assert.StartsWith(open ? "Los gráficos de Full vuelven a estar como antes de mi primer cambio, menos resolución mínima: " : "Todo vuelve a estar como antes de mi primer cambio, menos resolución mínima: ", said);
+        Assert.Equal("[Video]\nBlur=1\nScale=75\n", Read(s));
+    }
+
     [AvaloniaFact]
     public void What_has_just_been_agreed_on_can_be_taken_back_alone()
     {
@@ -217,6 +233,50 @@ public class HubTests
         s.Hub.Undo(game);
         Assert.Equal((Original, 60), (Read(s), s.Hub.Saved("full").Plan.Target));
         Assert.False(s.Hub.CanUndo(game));
+    }
+
+    [AvaloniaFact]
+    public void What_the_player_changes_in_the_driver_between_two_modes_is_theirs()
+    {
+        using var s = new Stage();
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Rsr = new(true, 80), Ris = new(true, 80) };
+        s.StartGame("Full");
+        var game = Full(s.Hub);
+        // Whatever the mode does, both of them are taken away with it.
+        var now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, new(Goal.Other, now.Plan with { Target = 60, Driver = new(Rsr: new(false, 80), Ris: new(false, 80)) }, new Dictionary<Option, string>()), now, PlayMode.Performance);
+        Assert.Equal(new DriverState(Rsr: new(true, 80), Ris: new(true, 80)), s.Hub.Own(game, s.Hub.SituationOf(game, Assert.Fail)).Driver);
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Ris = new(true, 50) }; // in the panel of AMD
+        Assert.Equal(new DriverState(Rsr: new(true, 80)), s.Hub.Own(game, s.Hub.SituationOf(game, Assert.Fail)).Driver);
+    }
+
+    [AvaloniaFact]
+    public void Another_limit_does_not_forget_how_far_a_mode_had_to_go()
+    {
+        using var s = Playing();
+        var game = Full(s.Hub);
+        var now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, Proposal.For(PlayMode.Performance, now, 120, s.Hub.Own(game, now), low: true), now, PlayMode.Performance);
+        Assert.True(s.Hub.Saved("full").Low);
+        now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, new(Goal.Other, now.Plan with { Target = 40 }, new Dictionary<Option, string>()), now); // as when it is said out loud
+        Assert.True(s.Hub.Saved("full").Low);
+    }
+
+    [AvaloniaFact]
+    public void What_is_taken_back_is_not_what_the_player_had()
+    {
+        using var s = Playing();
+        var game = Full(s.Hub);
+        s.Handheld.Capable = 45;
+        var now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, Proposal.For(PlayMode.Quality, now, 120, s.Hub.Own(game, now)), now, PlayMode.Quality);
+        var own = s.Hub.Saved("full").Own!;
+        Play(s, 190);
+        Agree(s, ("para", "fluidez"), ("renderScaleMin", "25"));
+        Assert.Equal("25", s.Hub.Saved("full").Own!.Settings[Option.RenderScaleMin]);
+        s.Hub.TakeBack(game);
+        Assert.Equal(own.Settings[Option.RenderScaleMin], s.Hub.Saved("full").Own!.Settings[Option.RenderScaleMin]);
     }
 
     [AvaloniaFact]
@@ -286,7 +346,7 @@ public class HubTests
         Assert.Equal("El driver de AMD no contesta.", s.Hub.Undo(Full(s.Hub)));
         s.Handheld.Amd.Changing = () => { };
         Assert.True(s.Hub.CanUndo(Full(s.Hub)));
-        if (askedAgain) Assert.Equal("Todo vuelve a estar como antes.", s.Hub.Undo(Full(s.Hub))); else Close(s);
+        if (askedAgain) Assert.Equal("Todo vuelve a estar como antes de mi primer cambio.", s.Hub.Undo(Full(s.Hub))); else Close(s);
         Assert.Equal(before with { Cap = null }, s.Handheld.Amd.State with { Cap = null });
         Assert.False(s.Hub.CanUndo(Full(s.Hub)));
     }
@@ -397,7 +457,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Play(s, 190);
         Agree(s, ("para", "fluidez"), ("motionBlur", "0"));
         File.WriteAllText(s.SettingsPath, "[Video]\nScale=25\n"); // it has been updated
@@ -440,7 +500,7 @@ public class HubTests
         Assert.Null(s.Hub.Saved("full").Trial); // with both at once nobody could tell which one has helped
         Close(s);
         Assert.Equal(Original.Replace("Blur=1", "Blur=0"), Read(s));
-        Assert.Equal("Todo vuelve a estar como antes.", s.Hub.Undo(Full(s.Hub)));
+        Assert.Equal("Todo vuelve a estar como antes de mi primer cambio.", s.Hub.Undo(Full(s.Hub)));
         Assert.Equal(Original, Read(s));
     }
 
@@ -462,7 +522,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("motionBlur", "0"));
         File.SetAttributes(s.SettingsPath, FileAttributes.ReadOnly);
         Close(s);
@@ -479,7 +539,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Play(s, 190);
         Directory.CreateDirectory(Path.Combine(s.Handheld.DataFolder, "sessions.jsonl")); // the disk is full
         Close(s);

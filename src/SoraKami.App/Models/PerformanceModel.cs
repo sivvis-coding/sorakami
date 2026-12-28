@@ -102,6 +102,9 @@ public sealed partial class PerformanceModel : ObservableObject
     /// <summary>What they chose is not being done.</summary>
     public bool CanPutBack => Plan.Target is not null && Session?.Limits == false;
     [RelayCommand] private void PutBack() => Change(plan => plan);
+    public bool HasGraph => HasNumbers && Recent.Count > 0 && !CanPutBack; // that button goes in its place
+    /// <summary>What did not fit, where messages go, so that nothing else has to move.</summary>
+    [RelayCommand] private void SeeDetail() => _say(Detail);
     public bool Auto => Plan.Auto;
     public string AutoText => Auto ? "Automático: sí" : "Automático: no";
     public bool IsBlurry => Symptom == Games.Symptom.Blurry;
@@ -163,7 +166,7 @@ public sealed partial class PerformanceModel : ObservableObject
             {
                 if (_hub.SettingsOf(_game) is not { } settings) { _say("Abre el juego una vez para que sepa dónde está."); return; }
                 if (settings.Apply(set).Count == set.Count) { _say("Esta versión del juego no tiene ese ajuste."); return; }
-                _hub.Keep(_game); // from here on nobody could tell what has helped
+                _hub.Keep(_game, set); // from here on nobody could tell what has helped
             }
             if (card.Advice.Driver is { } driver) _hub.SetPlan(_game, _hub.PlanOf(_game).And(driver), limit: false);
             if (card.Advice.ModId is not null) _showMods();
@@ -265,8 +268,10 @@ public sealed partial class PerformanceModel : ObservableObject
     public bool Saving => Plan.Saving;
     public string SavingText => Saving ? "Ahorrar vatios: sí" : "Ahorrar vatios: no";
     [RelayCommand] private void ToggleSaving() => Change(plan => plan with { Saving = !plan.Saving }, limit: false);
+    /// <summary>The same, though now nobody knows the mode of the console, and it has to be said why there is no button.</summary>
+    public bool HasWatts => Plan.Target is not null && _hub.Handheld.Power is not null;
     /// <summary>What has been found, or whether it is worth looking.</summary>
-    public string? WattsText => !CanSave ? null : Session is { } s ? s.State switch
+    public string? WattsText => !HasWatts ? null : !CanSave ? "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. De otro modo no sé cuántos gasta." : Session is { } s ? s.State switch
         {
             { Watts: { } watts, Found: true, Cap: { } cap } => $"Te basta con {watts} W para ir a {cap} FPS.",
             { Watts: { } watts } => $"Buscando los vatios justos: ahora {watts} W.",
@@ -296,7 +301,11 @@ public sealed partial class PerformanceModel : ObservableObject
     public bool More { get => _hub.MoreOptions; private set { _hub.MoreOptions = value; OnPropertyChanged(); } }
     [RelayCommand] private void ToggleMore() => More = !More;
 
-    private Proposal For(PlayMode mode, Situation now) => Proposal.For(mode, now, _hub.Handheld.RefreshHz(), IsPerformance && IsShort(now));
+    private Proposal For(PlayMode mode, Situation now)
+    {
+        var (hz, own) = (_hub.Handheld.RefreshHz(), _hub.Own(_game, now));
+        return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now), _hub.Saved(_game.Profile.Id).Low, own) : Proposal.For(mode, now, hz, own);
+    }
     private bool IsShort(Situation now) => _hub.Tried(_game) && now.Stats.Frames > 0 && !now.Stats.Reaches(Advisor.Smooth);
 
     [RelayCommand]
@@ -319,14 +328,17 @@ public sealed partial class PerformanceModel : ObservableObject
         var better = saved.Mode is not { } wanted ? null
             : _game.Profile.Recipes.GetValueOrDefault(wanted == PlayMode.Quality ? Games.Symptom.Blurry : Games.Symptom.Stutter)?.Select(r => r.Mod).FirstOrDefault(m => m is not null);
         BetterMod = _game.Profile.Mods.FirstOrDefault(m => m.Id == better && !now.Mods.Contains(m.Id))?.Name is { } name ? $"Con el mod {name} iría mejor" : null;
+        bool untold = !_hub.Tried(_game) || now.Stats.Frames == 0, isShort = !untold && !now.Stats.Reaches(Advisor.Smooth);
         ModeText = saved.Mode switch
         {
             null => "Elige uno y yo me encargo del resto.",
             _ when saved.Later is not null && Session is not null => "Los FPS, ya. Los gráficos cambian en cuanto cierres el juego.",
-            { } mode when !_hub.Tried(_game) || now.Stats.Frames == 0 => known ? "Listo. Juega un rato y te digo cómo va."
-                : $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : "medio")} en su menú. De los FPS me encargo yo.",
-            PlayMode.Performance when IsShort(now) && For(PlayMode.Performance, now).Set.Count > 0 => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
-            PlayMode.Performance when IsShort(now) => $"Este juego da para {now.Stats.AvgFps:0} FPS como mucho.",
+            // That stays for as long as it is in their hands. Measured or not, it takes as many lines.
+            { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : isShort || saved.Low ? "bajo" : "medio")} en su menú, si tiene esa opción. "
+                + (untold ? "De los FPS me encargo yo." : $"Ahora va a {now.Stats.AvgFps:0} FPS."),
+            _ when untold => "Listo. Juega un rato y te digo cómo va.",
+            PlayMode.Performance when isShort && Proposals.ChangesAny(For(PlayMode.Performance, now), now) => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
+            PlayMode.Performance when isShort => $"Este juego da para {now.Stats.AvgFps:0} FPS como mucho.",
             PlayMode.Performance => $"Va a {now.Stats.AvgFps:0} FPS.",
             _ when now.Stats.Reaches(Advisor.Smooth) => "Va a 60 FPS también en Calidad.",
             _ when !now.Stats.Reaches(TargetKeeper.Floor) => $"En Calidad se queda en {now.Stats.AvgFps:0} FPS. Le va mejor Rendimiento.",
@@ -410,7 +422,8 @@ public sealed partial class PerformanceModel : ObservableObject
         {
             { Cap: null } => "Sin límite",
             { Ignored: true } => "Este juego no hace caso al límite",
-            { Cap: { } now, Plan.Target: { } wanted } when now < wanted => _hub.Saved(_game.Profile.Id).Mode is null ? $"Ajustado a {now}" : $"Estable a {now}",
+            { Doubtful: true } => "Va por encima del límite",
+            { Cap: { } now, Plan.Target: { } wanted } when now < wanted && live.Stats.Reaches(now) => _hub.Saved(_game.Profile.Id).Mode is null ? $"Ajustado a {now}" : $"Estable a {now}",
             { Cap: { } now, Ours: true } when !live.Stats.Reaches(now) => $"No llega a {now}",
             { Cap: { } now } when !live.Stats.Reaches(now) => "No llega a su límite", // nobody has chosen it here
             _ => "Va fino",
@@ -418,8 +431,10 @@ public sealed partial class PerformanceModel : ObservableObject
         Detail = live switch
         {
             { Message.Length: > 0 } => live.Message,
+            { Doubtful: true } => $"Va a {live.Stats.AvgFps:0} con el límite en {live.Cap}. Puede ser un momento: sigue jugando y te digo si no le hace caso.",
             { Ignored: true, Screen: ScreenMode.Window } => $"El juego va a {live.Stats.AvgFps:0} con el límite en {live.Cap}: el de AMD solo es seguro en pantalla completa exclusiva, y ahora está en ventana o sin bordes. {OwnLimit(live.Cap!.Value)}",
-            { Ignored: true } => $"El driver tiene puesto el límite de {live.Cap}, pero el juego va a {live.Stats.AvgFps:0}. {OwnLimit(live.Cap!.Value)}",
+            { Ignored: true } => $"El driver dice que el límite es {live.Cap}, pero el juego va a {live.Stats.AvgFps:0}. Elige aquí los FPS otra vez, por si otro programa lo ha cambiado. {OwnLimit(live.Cap!.Value)}",
+            { Cap: { } now, Plan.Target: { } wanted } when now < wanted && !live.Stats.Reaches(now) => $"Ni con el límite en {now} va estable: va a {live.Stats.AvgFps:0}. {Diagnosis.WhatLimits(live.Stats, wanted)}",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted && _hub.Saved(_game.Profile.Id).Mode is not null => "Es lo más alto que aguanta sin tirones en esta zona.",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted => $"No aguanta {wanted} FPS, así que lo mantengo en {now}. {Diagnosis.WhatLimits(live.Stats, wanted)}",
             _ => Diagnosis.WhatLimits(live.Stats, live.Plan.Target),

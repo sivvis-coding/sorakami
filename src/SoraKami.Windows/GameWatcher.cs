@@ -5,14 +5,15 @@ using SoraKami.Games;
 namespace SoraKami.Windows;
 
 /// <param name="Folder">Where the game is installed, when known.</param>
-public sealed record KnownGame(GameProfile Profile, string? Folder = null, string? Build = null)
+/// <param name="Downloading">Steam has yet to finish with it.</param>
+public sealed record KnownGame(GameProfile Profile, string? Folder = null, string? Build = null, bool Downloading = false)
 {
     /// <summary>The ones with a folder in games/, and everything else that Steam has installed.</summary>
     public static IEnumerable<KnownGame> From(IReadOnlyList<GameProfile> profiles, IReadOnlyList<InstalledGame> steam) =>
         profiles.Select(g => (Game: g, Steam: steam.FirstOrDefault(s => s.AppId == g.SteamAppId)))
-            .Select(g => new KnownGame(g.Game, g.Steam?.Folder, g.Steam?.Build))
+            .Select(g => new KnownGame(g.Game, g.Steam?.Folder, g.Steam?.Build, g.Steam?.Downloading == true))
             .Concat(steam.Where(s => profiles.All(g => g.SteamAppId != s.AppId))
-                .Select(s => new KnownGame(GameProfile.Generic(s.Name, "", s.AppId), s.Folder, s.Build)));
+                .Select(s => new KnownGame(GameProfile.Generic(s.Name, "", s.AppId), s.Folder, s.Build, s.Downloading)));
 }
 public sealed record Program(int Id, string Path, long Memory, bool HasWindow, bool InFront);
 public sealed record RunningGame(KnownGame Game, int ProcessId, string ExePath);

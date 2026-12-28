@@ -383,14 +383,29 @@ public class AdvisorTests
     public void For_the_FPS_the_scaling_and_the_frames_of_the_game_go_before_worse_graphics(string id, string scaling, string frames)
     {
         var now = Real(id, 45, Limit.Gpu);
-        var what = Proposal.For(PlayMode.Performance, now, hz: 120, @short: true);
-        Assert.Equal((120, true, scaling, frames), (what.Plan.Target, what.Plan.Auto, what.Set[Option.Upscaler], what.Set[Option.FrameGeneration]));
+        var own = new Own(now.Settings, new());
+        var what = Proposal.Again(now, 120, falls: true, low: false, own);
+        Assert.Equal((120, true, scaling, frames, false), (what.Plan.Target, what.Plan.Auto, what.Set[Option.Upscaler], what.Set[Option.FrameGeneration], what.Low));
         Assert.Equal(Proposals.At(Level.Medium, now)[Option.Shadows], what.Set[Option.Shadows]); // not the lowest yet
+        var then = Done(what, now);
+        Assert.Equal((0, false), Again(then, falls: false, low: false)); // it is enough
+        Assert.Equal((0, false), Again(At(then, 62), falls: false, low: false)); // also when it no longer seems to need the frames
+        what = Proposal.Again(then, 120, falls: true, low: false, own);
+        Assert.Equal(what.Set, Proposal.Again(At(then, 36), 120, falls: true, low: false, own).Set); // nor do the frames go because they cost a little
+        then = Done(what, then);
+        Assert.Equal((true, Proposals.At(Level.Low, now)[Option.Shadows], frames), (what.Low, then.Settings[Option.Shadows], then.Settings[Option.FrameGeneration]));
+        Assert.Equal((0, true), Again(then, falls: false, low: true)); // and there it stays, though now it holds
 
         // With too few real frames there is nothing to put in between, so the graphics pay for it.
-        what = Proposal.For(PlayMode.Performance, now = Real(id, 28, Limit.Gpu), hz: 120, @short: true);
-        Assert.Equal((false, Proposals.At(Level.Low, now)[Option.Shadows]), (what.Set.ContainsKey(Option.FrameGeneration), what.Set[Option.Shadows]));
-        Assert.False(Proposal.For(PlayMode.Performance, Real(id, 70, Limit.Gpu), hz: 120).Set.ContainsKey(Option.FrameGeneration)); // it does not need them
+        now = Real(id, 28, Limit.Gpu);
+        then = Done(For(PlayMode.Performance, now), now);
+        Assert.False(then.Settings[Option.FrameGeneration] == frames);
+        what = Proposal.Again(then, 120, falls: true, low: false, own);
+        Assert.Equal((true, false, Proposals.At(Level.Low, now)[Option.Shadows]), (what.Low, what.Set.ContainsKey(Option.FrameGeneration), what.Set[Option.Shadows]));
+        Assert.False(For(PlayMode.Performance, Real(id, 70, Limit.Gpu)).Set.ContainsKey(Option.FrameGeneration)); // it does not need them
+
+        (int, bool) Again(Situation s, bool falls, bool low) => Proposal.Again(s, 120, falls, low, own) is var more ? (more.Set.Count, more.Low) : default;
+        static Situation At(Situation s, int fps) => s with { Stats = s.Stats with { AvgFps = fps, CapableFps = fps } };
     }
 
     [Theory]
@@ -400,22 +415,117 @@ public class AdvisorTests
     {
         var on = Games().Single(g => g.Id == id).Settings!.Options[Option.FrameGeneration].On!;
         var now = Real(id, 80, Limit.Gpu, new() { [Option.FrameGeneration] = on, [Option.Shadows] = Real(id, 80, Limit.Gpu).Game.Settings!.Options[Option.Shadows].Values![0] });
-        var what = Proposal.For(PlayMode.Quality, now, hz: 120);
+        var what = For(PlayMode.Quality, now);
         Assert.Equal((60, now.Game.Settings!.Options[Option.FrameGeneration].Off, Proposals.At(Level.High, now)[Option.Shadows]), (what.Plan.Target, what.Set[Option.FrameGeneration], what.Set[Option.Shadows]));
     }
 
-    [Fact]
-    public void The_resolution_only_goes_down_as_much_as_each_mode_needs()
+    /// <summary>As it is just after picking a mode: what waits for the game to be closed counts as done.</summary>
+    /// <summary>In a game that no mode has touched.</summary>
+    private static Proposal For(PlayMode mode, Situation now) => Proposal.For(mode, now, 120, new(now.Settings, new()));
+
+    private static Situation Picked(PlayMode mode, Situation now) => Done(For(mode, now), now) with { Mode = mode };
+    private static Situation Done(Proposal what, Situation now) => now with { Plan = what.Plan, Driver = what.Plan.Driver?.Or(now.Driver) ?? now.Driver, Settings = now.Settings.With(what.Set) };
+
+    [Theory]
+    [InlineData(PlayMode.Quality, "nioh-3")] [InlineData(PlayMode.Quality, "stellar-blade")]
+    [InlineData(PlayMode.Performance, "nioh-3")] [InlineData(PlayMode.Performance, "stellar-blade")]
+    public void A_mode_that_has_just_been_picked_is_not_argued_with(PlayMode mode, string id)
     {
-        Assert.Equal("60FPS", Proposal.For(PlayMode.Performance, Real("nioh-3", 45, Limit.Gpu), 120).Set[Option.DynamicResolution]);
-        var quality = Proposal.For(PlayMode.Quality, Real("nioh-3", 45, Limit.Gpu), 120).Set;
-        Assert.Equal(("30FPS", "60"), (quality[Option.DynamicResolution], quality[Option.RenderScaleMin]));
+        var now = Real(id, 70, Limit.Gpu); // enough to make up frames, and it does not need them
+        var then = Picked(mode, now);
+        Assert.DoesNotContain(Advisor.Advise(then, null), a => a.Set?.ContainsKey(Option.FrameGeneration) == true || a.Driver?.Afmf is not null);
+        Assert.Null(Proposal.All(Advisor.Advise(then, null), null, then));
+
+        Assert.Contains(Advisor.Advise(then, Symptom.Stutter), a => a.Set?.ContainsKey(Option.FrameGeneration) == true); // unless the player says that it does not run well
+        Assert.Contains(Advisor.Advise(then with { Mode = null }, null), a => a.Set?.ContainsKey(Option.FrameGeneration) == true); // or has moved something by hand
+    }
+
+    /// <summary>Whatever game folders say, what is recommended after picking a mode is nothing that picking it again would take away.</summary>
+    [Fact]
+    public void No_game_folder_can_argue_with_a_mode()
+    {
+        foreach (var game in Games().Append(Rich).Append(Plain))
+        foreach (var mode in Enum.GetValues<PlayMode>())
+        foreach (var fps in new[] { 25, 45, 70, 118 })
+        foreach (var limit in Enum.GetValues<Limit>())
+        foreach (var afmf in new[] { false, true })
+        {
+            var options = game.Settings?.Options.ToDictionary(o => o.Key, o => o.Value.Values?[^1] ?? $"{o.Value.Max}") ?? [];
+            var put = Picked(mode, At(fps, limit, game, settings: options) with { Driver = Off with { Afmf = new(afmf, 0) } });
+            if (Proposal.All(Advisor.Advise(put, null), null, put) is not { } all) continue;
+            var then = Done(all, put);
+            var again = Picked(mode, then);
+            Assert.All(all.Set.Keys, o => Assert.True(again.Settings[o] == then.Settings[o], $"{game.Name}, {mode}, {fps}: {o}"));
+            Assert.Equal(then.Driver, again.Driver);
+        }
+    }
+
+    [Fact]
+    public void The_resolution_goes_down_to_reach_60_but_for_the_image_not_so_far()
+    {
+        Assert.Equal("60FPS", For(PlayMode.Performance, Real("nioh-3", 45, Limit.Gpu)).Set[Option.DynamicResolution]);
+        var quality = For(PlayMode.Quality, Real("nioh-3", 45, Limit.Gpu)).Set;
+        Assert.Equal(("60FPS", "60"), (quality[Option.DynamicResolution], quality[Option.RenderScaleMin]));
+    }
+
+    /// <summary>Quality, and then the FPS, end as the FPS alone. And the other way round.</summary>
+    [Fact]
+    public void A_mode_always_does_the_same_whatever_there_was_before()
+    {
+        foreach (var game in Games().Append(Rich).Where(g => g.Settings is not null))
+        foreach (var fps in new[] { 25, 45, 118 })
+        foreach (var first in new[] { 0, ^1 })
+        {
+            // As light as it goes, and as heavy.
+            var start = At(fps, Limit.Gpu, game, settings: game.Settings!.Options.ToDictionary(o => o.Key, o => o.Value.Values?[first] ?? $"{(first.IsFromEnd ? o.Value.Max : o.Value.Min)}"));
+            var own = new Own(start.Settings, new());
+            foreach (var (mode, other) in new[] { (PlayMode.Performance, PlayMode.Quality), (PlayMode.Quality, PlayMode.Performance) })
+            {
+                var alone = Opened(Proposal.For(mode, start, 120, own: own), start);
+                var between = Opened(Proposal.For(other, start, 120, own: own), start);
+                var after = Opened(Proposal.For(mode, between, 120, own: own), between);
+                Assert.Equal(alone.Settings.OrderBy(o => o.Key), after.Settings.OrderBy(o => o.Key));
+                Assert.Empty(Proposal.For(mode, after, 120, own: own).Set);
+            }
+        }
+    }
+
+    /// <summary>With the game closed and opened again.</summary>
+    private static Situation Opened(Proposal what, Situation now) => Done(what, now) with { Settings = now.Game.Settings.After(now.Settings, what.Set) };
+
+    [Fact]
+    public void Other_options_come_along_with_a_change()
+    {
+        var file = Rich.Settings! with { WithEveryChange = new Dictionary<Option, string> { [Option.Preset] = "CUSTOM" }, Follows = new Dictionary<Option, Option> { [Option.RenderScale] = Option.RenderScaleMax } };
+        var now = new Dictionary<Option, string> { [Option.Preset] = "HIGH", [Option.RenderScale] = "65", [Option.RenderScaleMax] = "80", [Option.Shadows] = "1" };
+        Assert.Equal(now, file.After(now, null));
+        Assert.Equal(("CUSTOM", "65"), With(Option.Shadows, "2"));
+        Assert.Equal(("CUSTOM", "100"), With(Option.RenderScaleMax, "100"));
+        Assert.Equal(("LOW", "65"), With(Option.Preset, "LOW")); // asked for by its name
+        now.Remove(Option.RenderScale);
+        Assert.False(file.After(now, new Dictionary<Option, string> { [Option.RenderScaleMax] = "100" }).ContainsKey(Option.RenderScale));
+
+        (string, string) With(Option option, string value) => file.After(now, new Dictionary<Option, string> { [option] = value }) is var then ? (then[Option.Preset], then[Option.RenderScale]) : default;
+    }
+
+    [Fact]
+    public void What_a_mode_turned_off_in_the_driver_is_back_with_the_next_one()
+    {
+        var start = Real("stellar-blade", 45, Limit.Gpu) with { Driver = Off with { Rsr = new(true, 80) } };
+        var own = new Own(start.Settings, new());
+        var first = Proposal.For(PlayMode.Performance, start, 120, own: own);
+        Assert.False(first.Plan.Driver!.Rsr!.Value.On); // the game scales by itself
+        (own, var then) = (own.Under(first, start), Done(first, start));
+        Assert.Equal(first.Plan, Proposal.For(PlayMode.Performance, then, 120, own: own).Plan);
+        var second = Proposal.For(PlayMode.Quality, then, 120, own: own);
+        Assert.Equal((start.Settings[Option.Upscaler], new Setting(true, 80)), (then.Settings.With(second.Set)[Option.Upscaler], second.Plan.Driver!.Rsr!.Value));
+        Assert.Equal(new DriverState(), own.Moved(null, first.Plan, first.Plan.And(new(Rsr: new(true, 50)))).Driver); // by hand, it is theirs
     }
 
     [Fact]
     public void What_an_installed_mod_needs_goes_before_any_mode()
     {
-        var set = Proposal.For(PlayMode.Performance, Real("nioh-3", 45, Limit.Gpu, mods: ["optiscaler", "nioh3fps"]), 120).Set;
+        var set = For(PlayMode.Performance, Real("nioh-3", 45, Limit.Gpu, mods: ["optiscaler", "nioh3fps"])).Set;
         Assert.Equal(("XESS", false), (set[Option.Upscaler], set.ContainsKey(Option.FrameGeneration)));
     }
 
@@ -423,20 +533,31 @@ public class AdvisorTests
     [Fact]
     public void No_game_folder_can_break_a_mode()
     {
-        foreach (var game in Games().Append(Rich).Append(Plain))
+        foreach (var game in Games().Append(Rich).Append(Plain).Append(Plain with { AlwaysHas = Enum.GetValues<Option>() }))
         foreach (var mode in Enum.GetValues<PlayMode>())
         foreach (var fps in new[] { 0, 25, 45, 70, 118 })
         foreach (var limit in Enum.GetValues<Limit>())
         foreach (var afmf in new[] { false, true })
-        foreach (var @short in new[] { false, true })
+        foreach (var low in new[] { false, true })
+        foreach (var moved in new[] { false, true })
         {
             var options = game.Settings?.Options.ToDictionary(o => o.Key, o => o.Value.Values?[^1] ?? $"{o.Value.Max}") ?? [];
             var now = At(fps, limit, game, settings: options) with { Driver = Off with { Afmf = new(afmf, 0) } };
             if (fps == 0) now = now with { Stats = FrameStats.Empty };
-            var what = Proposal.For(mode, now, 120, @short);
+            // The other way round too: how it was without a mode is not how it is now.
+            var own = moved ? new Own(game.Settings?.Options.ToDictionary(o => o.Key, o => o.Value.Values?[0] ?? $"{o.Value.Min}") ?? [], new()) : new(now.Settings, new());
+            var what = Proposal.For(mode, now, 120, own, low);
             Assert.All(what.Set, o => Assert.True(game.Settings!.Options[o.Key].Allows(o.Value), $"{game.Name}: {o}"));
-            Assert.Null(Proposals.Against(what, now));
+            Assert.Null(Advisor.Against(now with { Settings = own.Settings }, Done(what, now))); // what the player had is not for a mode to argue with
             Assert.Equal(mode == PlayMode.Performance ? 120 : 60, what.Plan.Target);
+            if (mode == PlayMode.Quality) continue;
+            foreach (var falls in new[] { false, true })
+            {
+                what = Proposal.Again(now, 120, falls, low, own);
+                Assert.All(what.Set, o => Assert.True(game.Settings!.Options[o.Key].Allows(o.Value), $"{game.Name}: {o}"));
+                Assert.Null(Advisor.Against(now with { Settings = own.Settings.With(now.Settings.Where(o => o.Key == Option.FrameGeneration).ToDictionary()) }, Done(what, now))); // those stay
+                Assert.True(what.Low || !low);
+            }
         }
     }
 }

@@ -17,14 +17,14 @@ public class PowerTests : InFolder
     }
 
     private readonly FakePower _asus = new();
-    private PowerGuard Guard() => new(_asus, Path.Combine(_root, "power.json"));
+    private PowerGuard Guard(TimeSpan? patience = null) => new(_asus, Path.Combine(_root, "power.json"), patience ?? TimeSpan.FromMinutes(1));
     private static readonly GamePlan Saving = new(60, Saving: true);
 
-    private GameSession Session(GamePlan plan, (int, int)? enough = null)
+    private GameSession Session(GamePlan plan, (int, int)? enough = null, TimeSpan? patience = null)
     {
         var amd = new Quiet();
         var s = new GameSession("G", plan, new(amd, Path.Combine(_root, "undo.json")), new(Path.Combine(_root, "log.jsonl")),
-            () => new(true, "", "", 0, false, 0, amd.Read(), [], [], null), 120, Guard(), enough);
+            () => new(true, "", "", 0, false, 0, amd.Read(), [], [], null), 120, Guard(patience), enough);
         s.Start();
         return s;
     }
@@ -279,5 +279,91 @@ public class PowerTests : InFolder
         Session Day(int day, double capable, int? watts) => new("G", new(2026, 1, day, 0, 0, 0, TimeSpan.Zero), 30, 60, 60,
             FrameStats.Empty with { Frames = 9000, AvgFps = 60, CapableFps = capable }, new(true, "", "", 0, false, 8000, new(), [], [], null, Watts: watts));
         Assert.DoesNotContain("Hoy da para", Diagnosis.Explain(Day(3, 62, 14), [Day(1, 100, null), Day(2, 100, null)]).Summary);
+    }
+
+    /// <summary>7 is what the ROG Xbox Ally X answers whatever its mode is.</summary>
+    [Theory, InlineData(7), InlineData(null)]
+    public void In_a_mode_that_nobody_knows_the_watts_are_not_touched(int? mode)
+    {
+        _asus.Now = mode;
+        var s = Session(Saving);
+        Play(s, 5, needs: 10);
+        s.End();
+        Assert.Equal((25, mode, false), (_asus.Watts, _asus.Now, Guard().Changed));
+    }
+
+    /// <summary>As when the charger is plugged in: Armoury Crate changes the mode, and for a moment there is no telling which one it is.</summary>
+    [Fact]
+    public async Task The_mode_that_is_coming_is_not_covered_with_the_one_from_before()
+    {
+        var guard = new PowerGuard(_asus, Path.Combine(_root, "power.json"), TimeSpan.FromSeconds(20));
+        Assert.True(guard.Write(12));
+        (_asus.Now, _asus.Watts) = (null, 17);
+        var restoring = Task.Run(() => guard.Restore(last: true));
+        await Task.Delay(200);
+        _asus.Now = 0;
+        await restoring;
+        Assert.Equal((0, 17, false), (_asus.Now, _asus.Watts, guard.Changed));
+    }
+
+    [Fact]
+    public void While_the_mode_is_not_known_nobody_waits_for_it_and_it_is_asked_again()
+    {
+        var s = Session(Saving);
+        Play(s, 3, needs: 10);
+        Assert.True(_asus.Watts < 25);
+        (_asus.Now, _asus.Watts) = (null, 17); // the charger, and Armoury Crate is changing it
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        s.Turn(Saving, null);
+        s.Look();
+        Assert.True(clock.ElapsedMilliseconds < 500);
+        Assert.Equal((17, null, true), (_asus.Watts, s.State.Watts, Guard().Changed));
+        _asus.Now = 0;
+        s.Look();
+        Assert.Equal((0, 17, false), (_asus.Now, _asus.Watts, Guard().Changed)); // the new one is theirs
+        Play(s, 8, needs: 10);
+        Assert.Equal((10, true), (_asus.Watts, s.State.Found)); // and it goes on saving from there
+        s.End();
+        Assert.Equal(17, _asus.Watts);
+    }
+
+    /// <summary>As with another power plan of Windows, which no mode has.</summary>
+    [Fact]
+    public void If_the_mode_is_never_known_again_the_console_does_not_stay_short_of_watts()
+    {
+        var s = Session(Saving, patience: TimeSpan.FromMilliseconds(20));
+        Play(s, 3, needs: 10);
+        Assert.True(_asus.Watts < 25);
+        _asus.Now = null;
+        Play(s, 1, needs: 10);
+        Thread.Sleep(150);
+        s.Look();
+        Assert.Equal((1, 25, false), (_asus.Now, _asus.Watts, Guard().Changed));
+    }
+
+    [Fact]
+    public void While_away_they_go_back_as_soon_as_the_mode_is_known()
+    {
+        var s = Session(Saving);
+        Play(s, 8, needs: 15);
+        _asus.Now = null;
+        s.Away();
+        s.Away();
+        Assert.Equal(15, _asus.Watts);
+        _asus.Now = 1;
+        s.Look();
+        Assert.Equal((25, false), (_asus.Watts, Guard().Changed));
+    }
+
+    [Fact]
+    public void It_begins_to_save_when_the_player_picks_a_mode_of_which_the_watts_are_known()
+    {
+        (_asus.Now, _asus.Watts) = (4, 30);
+        var s = Session(Saving);
+        Play(s, 1, needs: 10);
+        (_asus.Now, _asus.Watts) = (1, 25);
+        s.Look();
+        Play(s, 3, needs: 10);
+        Assert.InRange(_asus.Watts, 7, 24);
     }
 }

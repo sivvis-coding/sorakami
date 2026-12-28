@@ -38,18 +38,41 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
         return all == none ? null : all;
     }
 
+    /// <summary>It goes as far as a mode can, because the game does not hold with less.</summary>
+    public bool Low { get; init; }
+
     /// <summary>All that a mode changes in a game.</summary>
     /// <param name="hz">What the screen admits. The limit goes down by itself to what the game holds.</param>
-    /// <param name="short">See <see cref="Advisor.For"/>.</param>
-    public static Proposal For(PlayMode mode, Situation now, int hz, bool @short = false)
+    /// <param name="own">How it all is without any mode. Each mode begins from that, and not from what another has left: it always does the same.</param>
+    /// <param name="low">See <see cref="Low"/>.</param>
+    public static Proposal For(PlayMode mode, Situation now, int hz, Own own, bool low = false)
     {
         int fps = mode == PlayMode.Performance ? Math.Clamp(hz, Advisor.Smooth, GamePlan.HighestTarget) : Advisor.Smooth;
-        var then = now with { Plan = now.Plan.At(fps) with { Auto = true } };
-        return All(Advisor.For(mode, then, @short), null, then) ?? new(Goal.Other, then.Plan, new Dictionary<Option, string>());
+        var then = now with { Plan = now.Plan.At(fps) with { Auto = true }, Settings = own.Settings, Driver = own.Driver.Or(now.Driver) };
+        if (own.Driver != new DriverState()) then = then with { Plan = then.Plan.And(own.Driver) };
+        var what = All(Advisor.For(mode, then, low), null, then) ?? new(Goal.Other, then.Plan, new Dictionary<Option, string>());
+        var end = own.Settings.With(what.Set);
+        return what with { Low = low, Set = end.Where(o => now.Settings.ContainsKey(o.Key) && !now.Is(o.Key, o.Value) && (what.Set.ContainsKey(o.Key) || !ComesAlong(o.Key))).ToDictionary() };
+
+        // The preset that says that the graphics are chosen one by one, and what the game moves by itself after another option: it would only move it again.
+        bool ComesAlong(Option option) => what.Set.Count > 0 && now.Game.Settings?.WithEveryChange?.ContainsKey(option) == true
+            || now.Game.Settings?.Follows?.TryGetValue(option, out var leader) == true && end.TryGetValue(leader, out var led) && now.Is(leader, led) && now.Is(option, led);
+    }
+
+    /// <summary>The FPS first, picked again. It goes as far as it can only once the game has fallen short with all the rest, and from then on it stays there.</summary>
+    /// <param name="falls">The game has been played like this, and it does not reach what it should.</param>
+    /// <param name="low">It had gone that far already.</param>
+    public static Proposal Again(Situation now, int hz, bool falls, bool low, Own own)
+    {
+        // Frames in between stay too. They cost a little and it is they that make it hold, so by its FPS they would come and go with each press.
+        if (now.Driver.Afmf is { On: true }) own = own with { Driver = own.Driver with { Afmf = now.Driver.Afmf } };
+        if (Advisor.IsOn(now, Option.FrameGeneration) && now.Settings.TryGetValue(Option.FrameGeneration, out var on)) own = own with { Settings = own.Settings.With(new Dictionary<Option, string> { [Option.FrameGeneration] = on }) };
+        var what = For(PlayMode.Performance, now, hz, own, low);
+        return low || !falls || Proposals.ChangesAny(what, now) ? what : For(PlayMode.Performance, now, hz, own, low: true);
     }
 
     /// <summary>The same, without what of the plan of then somebody else has changed since: only what it changes is agreed on.</summary>
-    public Proposal Without(DriverState theirs, GamePlan then) => this with { Plan = Plan.Without(theirs.Where(of => of(Plan.Driver ?? new()) == of(then.Driver ?? new()))) };
+    public Proposal Without(DriverState theirs, GamePlan then) => this with { Plan = Plan.Without(theirs.WhereSame(Plan, then)) };
 
     /// <summary>How things would be with it.</summary>
     internal Situation On(Situation now) => now with
@@ -57,6 +80,17 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
         Plan = Plan, Driver = Plan.Driver?.Or(now.Driver) ?? now.Driver,
         Settings = now.Settings.With(Set),
     };
+}
+
+/// <summary>How a game is without any mode: its options, and what of the driver a mode has changed, as it was.</summary>
+public sealed record Own(IReadOnlyDictionary<Option, string> Settings, DriverState Driver)
+{
+    /// <summary>With a mode picked. What it changes of the driver is written down the first time.</summary>
+    public Own Under(Proposal mode, Situation now) => this with { Driver = Driver.Or(now.Driver.Unlike(mode.Plan.Driver ?? new())) };
+
+    /// <summary>What the player moves by hand is theirs.</summary>
+    public Own Moved(IReadOnlyDictionary<Option, string>? set, GamePlan before, GamePlan after) =>
+        new(set is null ? Settings : Settings.With(set), Driver.WhereSame(before, after));
 }
 
 /// <summary>An option of the game for the player to move by hand.</summary>
@@ -156,7 +190,7 @@ public static class Proposals
             else throw new ProposalException($"Pídelo de otra manera. Detalle técnico: «{(name.Length + value.Length > 60 ? $"{name}: {value}"[..60] + "…" : $"{name}: {value}")}».");
         }
 
-        driver = driver.Where(of => of(driver) is { } to && of(now.Driver) is { } from && !to.SameEffect(from));
+        driver = driver.Unlike(now.Driver);
         set = set.Where(o => !now.Is(o.Key, o.Value)).ToDictionary();
         if (driver == new DriverState() && set.Count == 0 && after.Target == now.Target) return null;
         if (driver != new DriverState()) after = after.And(driver);
@@ -176,6 +210,8 @@ public static class Proposals
     /// <summary>Why something that could be done when it was proposed can no longer be, or null.</summary>
     public static string? Late(Proposal proposal, Situation then, Situation now) =>
         Advisor.Against(then, proposal.On(then)) is null ? Advisor.Against(now, proposal.On(now)) : null;
+
+    public static bool ChangesAny(Proposal proposal, Situation now) => Changes(proposal, now) is not ([], []);
 
     /// <summary>What would change, for the player: at once, and when the game is closed. In our words, whoever has proposed it.</summary>
     public static (IReadOnlyList<string> AtOnce, IReadOnlyList<string> Later) Changes(Proposal proposal, Situation now)
@@ -304,6 +340,16 @@ public static class Changing
         var result = new Dictionary<Option, string>(all ?? new Dictionary<Option, string>());
         foreach (var (option, value) in changes ?? new Dictionary<Option, string>()) result[option] = value;
         return result;
+    }
+
+    /// <summary>The options of a game once some of them have been changed and it has been opened: others come along with any change, or follow one of those.</summary>
+    public static Dictionary<Option, string> After(this SettingsFile? file, IReadOnlyDictionary<Option, string> now, IReadOnlyDictionary<Option, string>? set)
+    {
+        if (set is null or { Count: 0 }) return now.With(null);
+        var then = now.With(file?.WithEveryChange).With(set);
+        foreach (var (option, leader) in file?.Follows ?? new Dictionary<Option, Option>())
+            if (now.ContainsKey(option) && !set.ContainsKey(option) && set.TryGetValue(leader, out var led)) then[option] = led;
+        return then;
     }
 }
 

@@ -18,7 +18,8 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
 {
     // Kept from the first change until it is undone. Before = what each option had; After = what we put.
     // Mixed = the player has changed things in between, so the original file as a whole is no longer the way back.
-    private sealed record Undo(byte[] Original, string HashAfter, Dictionary<Option, string> Before, Dictionary<Option, string> After, bool Mixed = false);
+    // Led = what the options that follow one of ours had: the game moves them by itself, so nobody else would put them back.
+    private sealed record Undo(byte[] Original, string HashAfter, Dictionary<Option, string> Before, Dictionary<Option, string> After, bool Mixed = false, Dictionary<Option, string>? Led = null);
 
     private readonly ISettingsFormat _format = ISettingsFormat.For(file.Format);
     private readonly string _undo = Path.Combine(store, $"undo-{Hash(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))[..12]}.json"); // two store versions, two files, two ways back
@@ -40,15 +41,32 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
     public IReadOnlyDictionary<Option, string> Read(bool restored = false)
     {
         if (!Exists) return new Dictionary<Option, string>();
-        var text = Load().Text;
+        var found = All(Load().Text);
+        return restored && SafeFile.Read<Undo>(_undo) is { } undo ? found.With(Back(undo, found)) : found;
+    }
+
+    /// <summary>The same, and which of them are as we have left them, or as the game does because of us.</summary>
+    public (IReadOnlyDictionary<Option, string> All, IReadOnlySet<Option> Ours) ReadOurs()
+    {
+        var found = Read();
+        return (found, SafeFile.Read<Undo>(_undo) is { } undo ? Back(undo, new(found)).Keys.ToHashSet() : []);
+    }
+
+    private Dictionary<Option, string> All(string text)
+    {
         var found = new Dictionary<Option, string>();
         foreach (var (option, map) in file.Options)
             if (Find(text, map.Key) is { } spot) found[option] = spot.Value;
-        if (restored && SafeFile.Read<Undo>(_undo) is { } undo)
-            foreach (var (option, before) in undo.Before)
-                if (found.TryGetValue(option, out var now) && Same(option, now, undo.After[option])) found[option] = before;
         return found;
     }
+
+    // What has to go back and to what: only what is as we left it, or as the game does because of us. The rest has been chosen by the player.
+    private Dictionary<Option, string> Back(Undo undo, Dictionary<Option, string> now) => new(
+        undo.Before.Concat((undo.Led ?? []).Where(l => !undo.Before.ContainsKey(l.Key))).Where(b => now.TryGetValue(b.Key, out var value) && IsOurs(undo, b.Key, value)));
+
+    private bool IsOurs(Undo undo, Option option, string value) => undo.After.TryGetValue(option, out var ours) && Same(option, value, ours) || IsLed(undo, option, value);
+    private bool IsLed(Undo undo, Option option, string value) =>
+        file.Follows?.TryGetValue(option, out var leader) == true && undo.After.TryGetValue(leader, out var theirs) && Same(option, value, theirs);
 
     /// <returns>Options that could not be changed because the game's folder or this file do not have them. If it is all of them, nothing is written.</returns>
     public IReadOnlyList<Option> Apply(IReadOnlyDictionary<Option, string> changes)
@@ -59,16 +77,24 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         var missing = changes.Keys.Where(o => file.Options.GetValueOrDefault(o) is not { } map || Find(text, map.Key) is null).ToArray();
         var there = changes.Where(c => !missing.Contains(c.Key)).ToArray();
         foreach (var (option, value) in there)
-            if (!file.Options[option].Allows(value) && earlier?.Before.GetValueOrDefault(option) != value) // what it had can always go back, whether the folder knows that value or not
+            if (!file.Options[option].Allows(value) && Find(text, file.Options[option].Key)!.Value != value && earlier?.Before.GetValueOrDefault(option) != value && earlier?.Led?.GetValueOrDefault(option) != value) // what it has or had can always be, whether the folder knows that value or not
                 throw Cannot(value);
         if (there.Length == 0) return missing;
 
-        var undo = earlier is not null ? earlier with { Before = new(earlier.Before), After = new(earlier.After), Mixed = earlier.Mixed || Hash(bytes) != earlier.HashAfter } : new(bytes, "", [], []);
+        var undo = earlier is not null ? earlier with { Before = new(earlier.Before), After = new(earlier.After), Led = new(earlier.Led ?? []), Mixed = earlier.Mixed || Hash(bytes) != earlier.HashAfter } : new(bytes, "", [], [], Led: []);
+        // What the game had moved because of us goes back first: it is what the player had, and it will be moved again if it has to.
+        var led = (file.Follows ?? new Dictionary<Option, Option>()).Where(f => !undo.After.ContainsKey(f.Key) && there.Any(c => c.Key == f.Value || c.Key == f.Key)).Select(f => f.Key).ToArray();
+        foreach (var option in led)
+        {
+            if (Find(text, file.Options[option].Key) is not { } spot) continue;
+            if (!undo.Led!.TryGetValue(option, out var had) || !IsLed(undo, option, spot.Value)) undo.Led[option] = spot.Value;
+            else text = PutBack(text, option, had);
+        }
         foreach (var (option, value) in there.Concat(file.WithEveryChange?.Where(w => !changes.ContainsKey(w.Key)) ?? []))
         {
             if (Find(text, file.Options[option].Key) is not { } spot) continue;
             // If it is not what we left, the player chose it, and that is what they will want back.
-            if (!undo.After.TryGetValue(option, out var ours) || !Same(option, spot.Value, ours)) undo.Before[option] = spot.Value;
+            if (!undo.Before.ContainsKey(option) || !IsOurs(earlier!, option, spot.Value)) undo.Before[option] = spot.Value;
             undo.After[option] = value;
             text = Replace(text, spot, value);
             if (!Says(text, file.Options[option].Key, value)) throw Cannot(value);
@@ -94,21 +120,29 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
     /// Puts everything back. If the player changed other things in the game meanwhile, those stay, and
     /// so does any option they have set themselves since.
     /// </summary>
-    public void Restore()
+    /// <returns>Options that are not as they were before the first change.</returns>
+    public IReadOnlyList<Option> Restore()
     {
-        if (SafeFile.Read<Undo>(_undo) is not { } undo) return;
+        if (SafeFile.Read<Undo>(_undo) is not { } undo) return [];
         Ready();
         var (text, encoding, bytes) = Load();
+        var was = All(Decode(undo.Original).Text);
+        var now = was;
         if (!undo.Mixed && Hash(bytes) == undo.HashAfter) SafeFile.Write(path, undo.Original);
         else
         {
-            foreach (var (option, before) in undo.Before)
-                if (file.Options.GetValueOrDefault(option) is { } map && Find(text, map.Key) is { } spot && Same(option, spot.Value, undo.After[option]))
-                    text = Replace(text, spot, before) is var put && Says(put, map.Key, before) ? put : text; // better ours than one that cannot be read
+            foreach (var (option, before) in Back(undo, All(text)))
+                text = PutBack(text, option, before);
+            now = All(text);
             SafeFile.Write(path, Encode(text, encoding));
         }
         File.Delete(_undo);
+        return [.. was.With(undo.Before).Where(w => now.TryGetValue(w.Key, out var value) && !Same(w.Key, value, w.Value)).Select(w => w.Key).Order()];
     }
+
+    // Better ours than one that cannot be read.
+    private string PutBack(string text, Option option, string value) =>
+        file.Options[option].Key is var key && Find(text, key) is { } spot && Replace(text, spot, value) is var put && Says(put, key, value) ? put : text;
 
     private bool Same(Option option, string a, string b) => a == b || file.Options.GetValueOrDefault(option)?.Same(a, b) == true;
 
@@ -137,9 +171,10 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
     private static string Replace(string text, Spot spot, string value) =>
         string.Concat(text.AsSpan(0, spot.Start), spot.Write(value), text.AsSpan(spot.Start + spot.Length));
 
-    private (string Text, Encoding Encoding, byte[] Bytes) Load()
+    private (string Text, Encoding Encoding, byte[] Bytes) Load() => Decode(File.ReadAllBytes(path));
+
+    private static (string Text, Encoding Encoding, byte[] Bytes) Decode(byte[] bytes)
     {
-        var bytes = File.ReadAllBytes(path);
         foreach (var e in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode })
             if (e.Preamble.Length > 0 && bytes.AsSpan().StartsWith(e.Preamble)) return (e.GetString(bytes.AsSpan(e.Preamble.Length)), e, bytes);
         try { return (new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes), new UTF8Encoding(false), bytes); }

@@ -72,14 +72,15 @@ public static class StartWithWindows
 /// <summary>The full screen of Xbox, which some handhelds start with instead of the desktop.</summary>
 public static unsafe class XboxMode
 {
-    public static bool IsOn() => Says("IsGamingFullScreenExperienceActive");
-    /// <summary>This machine has it, whether it is in it or not.</summary>
-    public static bool IsHere() => Says("IsGamingFullScreenExperienceSupported");
+    // Windows did not have it before 2025. It does not come or go while SoraKami is open, and this is asked at each press of the gamepad.
+    private static readonly nint On = Find("IsGamingFullScreenExperienceActive"), Here = Find("IsGamingFullScreenExperienceSupported");
 
-    private static bool Says(string question)
-    {
-        // Windows did not have it before 2025.
-        if (!NativeLibrary.TryLoad("api-ms-win-gaming-experience-l1-1-0.dll", typeof(XboxMode).Assembly, DllImportSearchPath.System32, out var library)) return false;
-        return NativeLibrary.TryGetExport(library, question, out var ask) && ((delegate* unmanaged<int>)ask)() != 0;
-    }
+    public static bool IsOn() => Says(On);
+    /// <summary>This machine has it, whether it is in it or not.</summary>
+    public static bool IsHere() => Says(Here);
+
+    private static bool Says(nint ask) => ask != 0 && ((delegate* unmanaged<int>)ask)() != 0;
+    private static nint Find(string question) =>
+        NativeLibrary.TryLoad("api-ms-win-gaming-experience-l1-1-0.dll", typeof(XboxMode).Assembly, DllImportSearchPath.System32, out var library)
+        && NativeLibrary.TryGetExport(library, question, out var ask) ? ask : 0;
 }

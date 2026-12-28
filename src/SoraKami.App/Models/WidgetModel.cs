@@ -36,7 +36,7 @@ public sealed partial class WidgetModel : ObservableObject
         hub.PlanChanged += id => onScreen(() => { if (Game?.Game.Profile.Id == id) Game.Performance.CatchUp(); });
         hub.Marked += id => onScreen(() => { if (Game?.Game.Profile.Id == id) Game.Trophies.CatchUp(); });
         // Over a game that asks before it closes, nobody sees the whole window, where this is said too.
-        hub.Message += m => onScreen(() => { if (Shown && hub.Restarting) Toast = m; });
+        hub.Message += m => onScreen(() => { if (Shown && hub.Restarting) Toast = m.Text; });
         hub.ActiveChanged += () => onScreen(() =>
         {
             if (!Shown) return;
@@ -46,7 +46,7 @@ public sealed partial class WidgetModel : ObservableObject
     }
 
     /// <summary>Out of sight it does nothing: a game that is starting needs the machine for itself.</summary>
-    public bool Shown { get; private set; }
+    public bool Shown { get; private set => _hub.PanelOpen = field = value; }
     public void Appear()
     {
         Shown = true;

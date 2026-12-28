@@ -24,7 +24,8 @@ public sealed class PowerException(string message) : DriverException(message);
 /// The only way to change the watts. It never goes over those of the mode that the player has on, and writes that mode down before the
 /// first change, so it can be put back even if the app dies in between.
 /// </summary>
-public sealed class PowerGuard(IPower power, string undoFile)
+/// <param name="patience">How long the last try waits for the mode to be known. While there will be others it may take five times that.</param>
+public sealed class PowerGuard(IPower power, string undoFile, TimeSpan? patience = null)
 {
     private sealed record Undo(int Mode);
     private readonly Lock _lock = new();
@@ -51,13 +52,34 @@ public sealed class PowerGuard(IPower power, string undoFile)
     }
 
     /// <summary>Puts back the mode, unless somebody has picked another one: that one came with its own watts.</summary>
-    public void Restore()
+    /// <param name="last">Nobody will ask again, so it waits a little for the mode to be known, and if it is not, the one there was goes back.</param>
+    /// <returns>False if nobody can tell now which mode is on, as while it changes with the charger: the one from before would go over the new one. Ask again.
+    /// With another power plan of Windows nobody ever will, and the console cannot stay short of watts for that: after a while the one there was goes back.</returns>
+    public bool Restore(bool last = false)
     {
         lock (_lock)
         {
-            if (!Changed) return;
-            if (SafeFile.Read<Undo>(undoFile) is { } undo && (power.Mode() ?? undo.Mode) == undo.Mode) power.Back(undo.Mode);
+            if (!Changed) { _unknown = null; return true; }
+            var mode = last ? Settled() : power.Mode();
+            if (mode is null && !last && (_unknown ??= System.Diagnostics.Stopwatch.StartNew()).Elapsed < 5 * Patience) return false;
+            _unknown = null;
+            if (SafeFile.Read<Undo>(undoFile) is { } undo && (mode ?? undo.Mode) == undo.Mode) power.Back(undo.Mode);
             File.Delete(undoFile);
+            return true;
+        }
+    }
+
+    private System.Diagnostics.Stopwatch? _unknown; // since it had to go back and nobody could tell the mode
+    private TimeSpan Patience => patience ?? TimeSpan.FromSeconds(1);
+
+    private int? Settled()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            if (power.Mode() is { } mode) return mode;
+            if (clock.Elapsed >= Patience) return null;
+            Thread.Sleep(50);
         }
     }
 }

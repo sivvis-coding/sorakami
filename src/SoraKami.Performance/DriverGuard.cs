@@ -22,7 +22,7 @@ public sealed class DriverGuard(IAmdDriver driver, string undoFile)
     public Setting? ReadCap() { lock (_lock) return driver.ReadCap(); }
 
     /// <summary>What of <paramref name="now"/> somebody else has changed since it was left from here.</summary>
-    public DriverState Theirs(DriverState now) { lock (_lock) return now.Where(of => of(now) is { } its && of(_left) is { } ours && !its.SameEffect(ours)); }
+    public DriverState Theirs(DriverState now) { lock (_lock) return now.Unlike(_left); }
 
     /// <summary>The limit there is now is the one there was before the first of ours.</summary>
     public bool IsUndone(Setting? cap) { lock (_lock) return cap is { } its && SafeFile.Read<Undo>(undoFile)?.Before.Cap is { } before && its.SameEffect(before); }
@@ -33,21 +33,24 @@ public sealed class DriverGuard(IAmdDriver driver, string undoFile)
     private static Undo Recall(Undo undo, DriverState now) => undo.Undone is { } u && now.Cap is { } its && its.SameEffect(u.After)
         ? undo with { Before = undo.Before with { Cap = u.Before }, After = undo.After with { Cap = u.After }, Undone = null } : undo;
 
-    public void Write(DriverState wanted)
+    /// <param name="anyway">The limit is sent even if it is the one there seems to be. After another program has changed it, the driver may
+    /// go on saying the one from before, and then the player would choose theirs and nothing would happen. Only if there is a way back for it.</param>
+    public void Write(DriverState wanted, bool anyway = false)
     {
         lock (_lock)
         {
             var now = driver.Read();
-            var change = wanted.Where(of => of(wanted) is { } w && of(now) is { } n && !w.SameEffect(n));
+            var change = wanted.Unlike(now);
             var undo = Recall(SafeFile.Read<Undo>(undoFile) ?? new(new(), new()), now);
             // What is not as we left it somebody else has chosen since. That is what they will want back, even if they end up with ours.
             var ours = undo.After.Where(of => of(now) is not { } its || Ours(undo, of, its));
             var next = new Undo(undo.Before.Only(ours).Or(now.Only(change)), change.Or(ours), change == new DriverState() ? undo.Until : now.Only(change), Lost());
             if (next != undo) SafeFile.Write(undoFile, next);
-            if (change != new DriverState())
+            var sent = anyway && now.Cap is not null && next.Before.Cap is not null ? change with { Cap = wanted.Cap } : change;
+            if (sent != new DriverState())
             {
                 _known = false;
-                try { driver.Write(change); }
+                try { driver.Write(sent); }
                 catch (DriverException)
                 {
                     // Part of it, or nothing, was done. What the driver has now is what we left there.

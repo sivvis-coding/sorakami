@@ -20,9 +20,14 @@ public partial class WidgetWindow : PadWindow
     /// <summary>What a game in exclusive full screen may take to put itself away.</summary>
     internal TimeSpan Fold { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>For how long the panel stands its ground.</summary>
+    internal TimeSpan Settling { get; init; } = TimeSpan.FromSeconds(1);
+    private PixelPoint? _place;
+
     public WidgetWindow()
     {
         InitializeComponent();
+        PositionChanged += (_, e) => { if (_place is { } place && e.Point != place) Position = place; };
         Deactivated += (_, _) => Model?.Away();
     }
 
@@ -85,12 +90,15 @@ public partial class WidgetWindow : PadWindow
         if ((over ?? Screens.ScreenFromVisual(this) ?? Screens.Primary) is { } screen)
         {
             Height = screen.Bounds.Height / screen.Scaling;
-            Position = new PixelPoint(screen.Bounds.Right - (int)Math.Ceiling(Width * screen.Scaling), screen.Bounds.Y);
+            _place = Position = new PixelPoint(screen.Bounds.Right - (int)Math.Ceiling(Width * screen.Scaling), screen.Bounds.Y);
         }
         bool already = IsPutAway(_game);
         Show();
         TakeControls();
         int mine = ++_times;
+        // In Xbox mode something puts in the middle whatever comes to the front, some 30 ms later. If it insisted, it would have it.
+        if (_place is { } place && Position != place) Position = place;
+        DispatcherTimer.RunOnce(() => { if (mine == _times) _place = null; }, Settling);
         if (!already) DispatcherTimer.RunOnce(() => { if (IsVisible && mine == _times && IsPutAway(_ask?.Invoke() ?? _game)) Model?.PutAway(); }, Fold);
     }
 
@@ -105,6 +113,7 @@ public partial class WidgetWindow : PadWindow
     {
         if (!IsVisible) return;
         if (_ask is { } ask) (_game, _ask) = (ask(), null);
+        _place = null;
         Hide();
         Model?.Disappear();
         (_next, var next) = (null, _next);

@@ -18,10 +18,11 @@ public sealed record Advice(
 /// <param name="Meanwhile">The game's options until it is closed, when something waits for that.</param>
 /// <param name="Exclusive">It has been seen with the screen for itself.</param>
 /// <param name="Escapes">It has been seen in a window well over our limit.</param>
+/// <param name="Mode">The one the player has picked, as long as nothing has been moved by hand since.</param>
 public sealed record Situation(
     GameProfile Game, FrameStats Stats, DriverState Driver, IReadOnlyDictionary<Option, string> Settings, GamePlan Plan,
     IReadOnlyList<string> Helpers, IReadOnlyList<string> Mods, IReadOnlyDictionary<Option, string>? Meanwhile = null,
-    bool Exclusive = false, bool Escapes = false)
+    bool Exclusive = false, bool Escapes = false, PlayMode? Mode = null)
 {
     /// <summary>FPS the player wants; null means as many as possible.</summary>
     public int? Target => Plan.Target;
@@ -57,7 +58,7 @@ public static class Advisor
             all.AddRange(Recipe(s, what));
             if (what == Symptom.Blurry) all.AddRange(Sharpen(s));
         }
-        all.AddRange(MoreFps(s));
+        all.AddRange(MoreFps(s, asked: symptom == Symptom.Stutter));
         all.AddRange(Screen(s));
         return all;
     }
@@ -66,17 +67,16 @@ public static class Advisor
 
     /// <summary>What a mode is made of. As in <see cref="Advise"/>, the first ones are the most important.</summary>
     /// <param name="s">With the FPS of that mode.</param>
-    /// <param name="short">It has been played like this already, and it was not enough.</param>
-    public static IReadOnlyList<Advice> For(PlayMode mode, Situation s, bool @short = false)
+    /// <param name="low">It has been played like this already, also with frames in between if there can be, and it was not enough.</param>
+    public static IReadOnlyList<Advice> For(PlayMode mode, Situation s, bool low = false)
     {
         List<Advice> all = [.. Clashes(s).Select(c => Alone(s, c)), .. Limit(s)];
         if (mode == PlayMode.Performance)
         {
             // First what gives FPS for little: scaling, and frames in between if there are enough real ones.
             if (Upscaling(s) is { } scale) all.Add(Alone(s, new("Activa el escalado del juego", "", Set: scale)));
-            var between = s.Stats.Reaches(Smooth) ? [] : Generation(s).Where(a => a is { Set: not null } or { Driver: not null }).Select(a => Alone(s, a)).ToArray();
-            all.AddRange(between);
-            all.Add(new("Baja los gráficos", "", Set: Proposals.At(@short && between.Length == 0 ? Level.Low : Level.Medium, s, atMost: true)));
+            if (!s.Stats.Reaches(Smooth)) all.AddRange(Generation(s).Where(a => a is { Set: not null } or { Driver: not null }).Select(a => Alone(s, a)));
+            all.Add(new("Baja los gráficos", "", Set: Proposals.At(low ? Level.Low : Level.Medium, s, atMost: true)));
         }
         else
         {
@@ -86,7 +86,7 @@ public static class Advisor
             all.Add(new("Sube los gráficos", "", Set: Proposals.At(Level.High, s)));
             all.AddRange(Recipe(s, Symptom.Blurry).Where(a => a.Set is not null));
         }
-        if (Dynamic(s, mode == PlayMode.Performance ? Smooth : TargetKeeper.Floor) is { } dynamic) all.Add(new("Ajusta la resolución dinámica", "", Set: dynamic));
+        if (Dynamic(s) is { } dynamic) all.Add(new("Ajusta la resolución dinámica", "", Set: dynamic));
         all.AddRange(Screen(s).Where(a => a.Set is not null));
         return all;
     }
@@ -104,11 +104,11 @@ public static class Advisor
     }
 
     // The game itself lowers the resolution, but only as much as it takes to reach those FPS.
-    private static Dictionary<Option, string>? Dynamic(Situation s, int fps)
+    private static Dictionary<Option, string>? Dynamic(Situation s)
     {
         if (!s.Settings.ContainsKey(Option.DynamicResolution) || s.Holder(Option.DynamicResolution) is not null
             || s.Game.Settings?.Options.GetValueOrDefault(Option.DynamicResolution) is not { Values: { } values } map) return null;
-        return values.FirstOrDefault(v => v != map.Off && FpsOf(v) == fps) is { } best && !s.Is(Option.DynamicResolution, best) ? new() { [Option.DynamicResolution] = best } : null;
+        return values.FirstOrDefault(v => v != map.Off && FpsOf(v) == Smooth) is { } best && !s.Is(Option.DynamicResolution, best) ? new() { [Option.DynamicResolution] = best } : null;
     }
 
     // --- without borders or in exclusive full screen ---
@@ -263,7 +263,8 @@ public static class Advisor
             yield return new("Activa RIS al 50 %", "Añade nitidez a la imagen ya terminada y casi no cuesta FPS. Si ves bordes blancos, bájalo.", Driver: new(Ris: new(true, 50)));
     }
 
-    private static IEnumerable<Advice> MoreFps(Situation s)
+    /// <param name="asked">The player has said that it does not run well.</param>
+    private static IEnumerable<Advice> MoreFps(Situation s, bool asked)
     {
         if (s.Stats.Frames == 0) yield break;
         bool lossless = s.Helpers.Contains(Helper.LosslessScaling);
@@ -279,7 +280,9 @@ public static class Advisor
                 yield return new("Prueba Lossless Scaling", "Pon el juego en ventana sin bordes a 900p y deja que lo amplíe con FSR. Es de pago, en Steam.");
         }
 
-        foreach (var a in Generation(s)) yield return a;
+        // For the image there are none, and for the FPS they are there already if they are needed: nobody proposes again what a mode has left out.
+        if (asked || s.Mode is null || s.Mode == PlayMode.Performance && !s.Stats.Reaches(Smooth))
+            foreach (var a in Generation(s)) yield return a;
     }
 
     private static IEnumerable<Advice> Generation(Situation s)
@@ -300,7 +303,7 @@ public static class Advisor
 
     private static bool Has(Situation s, Option option) => s.Game.AlwaysHas.Contains(option) || s.Game.Settings?.Options.ContainsKey(option) == true;
 
-    private static bool IsOn(Situation s, Option option) => s.Game.AlwaysHas.Contains(option) ||
+    internal static bool IsOn(Situation s, Option option) => s.Game.AlwaysHas.Contains(option) ||
         s.Settings.ContainsKey(option) && s.Game.Settings?.Options.GetValueOrDefault(option)?.Off is { } off && !s.Is(option, off);
 
     internal static bool Generates(Situation s) => s.Driver.Afmf is { On: true } || s.Helpers.Contains(Helper.LosslessScaling) || IsOn(s, Option.FrameGeneration);

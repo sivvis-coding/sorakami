@@ -12,16 +12,17 @@ public readonly record struct KeeperDecision(KeeperAction Action, int? Cap, stri
 public sealed class TargetKeeper
 {
     public const int Floor = 30;
-    private const int BadWindowsToLower = 3, GoodWindowsToRaise = 12;
+    private const int BadWindowsToLower = 3, GoodWindowsToRaise = 3, WindowsToTrust = 24;
     private const double HoldRatio = .93, RaiseMargin = 1.15;
 
     private readonly int[] _steps; // highest first
-    private int _step, _bad, _good, _raisePenalty = 1;
+    private int _step, _bad, _good, _raisePenalty = 1, _sinceRaise = WindowsToTrust;
 
     public int? Chosen { get; }
     public int? Cap => Chosen is null ? null : _steps[_step];
     /// <summary>There has been room for a while, so it may be about to go up.</summary>
-    public bool Rising => _good >= 3;
+    public bool Rising => _good >= Math.Min(3, ToRaise - 1);
+    private int ToRaise => GoodWindowsToRaise * _raisePenalty;
 
     /// <param name="chosen">FPS wanted, or null for no limit.</param>
     public TargetKeeper(int? chosen, int refreshHz = 120)
@@ -33,30 +34,44 @@ public sealed class TargetKeeper
                 .Where(f => f >= Floor && f <= 60).Append(90).Where(f => f < want && f <= refreshHz).OrderDescending()];
     }
 
-    /// <summary>Feed one window of a few seconds of play. Menus and loading screens should be left out.</summary>
+    /// <summary>Feed one window of a few seconds with the game in front. It may be a menu or a loading screen, and nobody can tell: that is
+    /// why the way back is short.</summary>
     public KeeperDecision Observe(FrameStats window)
     {
         if (Cap is not { } cap || window.Frames < 20) return new(KeeperAction.None, Cap, "");
 
         // Average alone hides unevenness: the slowest 1 % must not be far below either.
         bool holds = window.AvgFps >= cap * HoldRatio && window.Low1Fps >= cap * .7;
-        _bad = holds ? 0 : _bad + 1;
+        _bad = holds || HoldsItself(window, cap) ? 0 : _bad + 1;
         _good = holds && _step > 0 && window.CapableFps >= _steps[_step - 1] * RaiseMargin ? _good + 1 : 0;
+        _sinceRaise++;
 
         if (_bad >= BadWindowsToLower && _step < _steps.Length - 1)
         {
             // Failing soon after going up means the room was not real: wait longer before trying again.
+            _raisePenalty = _sinceRaise < WindowsToTrust ? Math.Min(_raisePenalty * 2, 16) : Math.Max(_raisePenalty / 2, 1);
             // Above 60 there are too many steps to go down one by one while the player waits.
             do _step++; while (cap > 60 && _step < _steps.Length - 1 && _steps[_step] > window.AvgFps / HoldRatio);
-            _bad = _good = 0; _raisePenalty = Math.Min(_raisePenalty * 2, 8);
+            _bad = _good = 0;
             return new(KeeperAction.Lower, Cap,
                 $"No llega a {cap} de forma estable (va a {window.AvgFps:0}). Lo fijo en {Cap}: se nota más suave.");
         }
-        if (_good >= GoodWindowsToRaise * _raisePenalty / 2)
+        if (_good >= ToRaise)
         {
-            _step--; _bad = _good = 0;
+            // At once to the highest with room: after a loading screen there may be four steps to climb.
+            do _step--; while (_step > 0 && window.CapableFps >= _steps[_step - 1] * RaiseMargin);
+            _bad = _good = _sinceRaise = 0;
             return new(KeeperAction.Raise, Cap, $"Hay margen de sobra: subo a {Cap}.");
         }
         return new(KeeperAction.None, Cap, "");
     }
+
+    /// <summary>
+    /// It goes even and slower than it could, so it is the game that wants it so, as in some menus, and a lower limit would make nothing
+    /// smoother. One that waits by itself may look as if the processor were busy: then 30 or 60 sharp gives it away.
+    /// </summary>
+    private static bool HoldsItself(FrameStats window, int cap) =>
+        window.Low1Fps >= window.AvgFps * .7 && window.CapableFps >= cap * RaiseMargin
+        || window.Low1Fps >= window.AvgFps * .9 && window.GpuShare < .9 && (Sharp(window.AvgFps, 30) || Sharp(window.AvgFps, 60));
+    private static bool Sharp(double fps, int at) => Math.Abs(fps - at) <= at * .015;
 }

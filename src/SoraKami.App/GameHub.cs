@@ -19,12 +19,14 @@ namespace SoraKami.App;
 /// <param name="Trial">The last change, until the player knows whether it has helped.</param>
 /// <param name="Mode">What goes first, while nothing else has been chosen after it,</param>
 /// <param name="Since">and when that was picked.</param>
+/// <param name="Own">How the game was before any mode, since the first one that was picked.</param>
+/// <param name="Low">The mode has gone as far as it can, because the game did not hold with less.</param>
 /// <param name="Enough">The fewest watts with which it held a limit.</param>
 /// <param name="Battery">What of it is not the same without the charger is for playing with the battery.</param>
 /// <param name="Other">That, the other way. Null if nothing has been chosen there: then what is chosen here is for both.</param>
 public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? AddedName = null,
     GamePlan? Before = null, bool Restore = false, IReadOnlyDictionary<Option, string>? Later = null, Trial? Trial = null, PlayMode? Mode = null, DateTimeOffset? Since = null, Enough? Enough = null,
-    bool Battery = false, PowerChoice? Other = null)
+    bool Battery = false, PowerChoice? Other = null, Own? Own = null, bool Low = false)
 {
     private PowerChoice Chosen => new(Plan.Target, Plan.Auto, Plan.Free, Plan.Saving, Before, Mode, Since, Enough);
 
@@ -58,6 +60,11 @@ public sealed record PowerChoice(int? Target, bool Auto, bool Free, bool Saving,
     public static PowerChoice None { get; } = new(null, true, false, false, null, null, null, null);
     public PowerChoice Undone() => this with { Target = (Before ?? new(Target)).Target, Free = Before?.Free ?? Free, Before = null, Saving = false, Mode = null };
 }
+
+/// <summary>Something for the player that nobody has asked for just now.</summary>
+/// <param name="Game">Id of the one it is about, or null if it is of none.</param>
+/// <param name="UntilOpen">It says what will be seen when that game is opened, so once it is there is nothing to say.</param>
+public sealed record Notice(string Text, string? Game = null, bool UntilOpen = false);
 
 /// <summary>
 /// Joins the modules: knows the games, notices when one opens or closes and runs its session.
@@ -99,10 +106,14 @@ public sealed class GameHub : IDisposable
     public event Action<LiveState>? Live;
     /// <summary>What is agreed on for the game with this id is another thing now, whoever has changed it. The app and the widget may both be showing it. Raised from any thread.</summary>
     public event Action<string>? PlanChanged;
-    public event Action<string>? Message;
+    public event Action<Notice>? Message;
     /// <summary>What this message said is no longer so. Raised from any thread.</summary>
     public event Action<string>? Over;
-    public void Tell(string message) => Message?.Invoke(message);
+    /// <param name="of">Id of the game that it is about: the open one, if nobody says another.</param>
+    /// <param name="untilOpen">See <see cref="Notice.UntilOpen"/>.</param>
+    public void Tell(string message, string? of = null, bool untilOpen = false) => Message?.Invoke(new(message, of ?? Active?.Profile.Id, untilOpen));
+    private string? _plug, _lost; // what has been said of the charger, and of a limit that is not there, while it is so
+    private void NoLonger(ref string? told) { if (Interlocked.Exchange(ref told, null) is { } message) Over?.Invoke(message); }
     private int _changing;
     /// <summary>The files of a game are being put or taken out, whatever the screen shows now.</summary>
     public bool ChangingMods => Volatile.Read(ref _changing) > 0;
@@ -138,6 +149,7 @@ public sealed class GameHub : IDisposable
     public GameHub(IHandheld handheld, IEnumerable<GameFolder>? builtIn = null)
     {
         Handheld = handheld;
+        PlanChanged += _ => NoLonger(ref _plug);
         _battery = handheld.OnBattery;
         _builtIn = builtIn ?? BuiltInGames();
         Log = new(Path.Combine(handheld.DataFolder, "sessions.jsonl"));
@@ -180,12 +192,17 @@ public sealed class GameHub : IDisposable
     public bool IsInstalled(KnownGame game) => game.Folder is not null || Saved(game.Profile.Id).ExePath is { } seen && File.Exists(seen);
 
     /// <summary>Opens it. That it is open is seen later, as when the player does it.</summary>
-    /// <exception cref="PlayerException">It cannot be found any more.</exception>
+    /// <exception cref="PlayerException">It cannot be found any more, or it is not all here yet.</exception>
     public void Play(KnownGame game)
     {
         // What a game may take to be seen: pressing again meanwhile would open two.
         if (_opening is var (id, since) && id == game.Profile.Id && Environment.TickCount64 - since < 15_000) return;
-        if (game is { Folder: not null, Profile.SteamAppId: { } app }) Handheld.PlayOnSteam(app);
+        if (game is { Folder: not null, Profile.SteamAppId: { } app })
+        {
+            // Asked now, because it may have finished since the list was made.
+            if (Handheld.SteamGames().Any(g => g.AppId == app && g.Downloading)) throw new PlayerException($"Steam todavía está descargando {game.Profile.Name}. Cuando acabe, vuelve a pulsar.");
+            Handheld.PlayOnSteam(app);
+        }
         else if (Saved(game.Profile.Id).ExePath is { } seen && File.Exists(seen)) Handheld.Play(seen);
         else throw new PlayerException($"No encuentro {game.Profile.Name}. Ábrelo una vez como siempre y ya sabré dónde está.");
         _opening = (game.Profile.Id, Environment.TickCount64);
@@ -313,6 +330,7 @@ public sealed class GameHub : IDisposable
                 Before = plan.Target == saved.Plan.Target && saved.Before is { } before ? before with { Auto = plan.Auto } : null, // the automatic does not make it theirs
                 Trial = plan == saved.Plan ? saved.Trial : null, // with something else changed nobody could tell what has helped
                 Mode = plan with { Saving = saved.Plan.Saving } == saved.Plan ? saved.Mode : null,
+                Own = saved.Own?.Moved(null, saved.Plan, plan),
             };
             Save(game.Profile.Id, plan.Driver == saved.Plan.Driver ? then : then.Both(null));
             SessionOf(game)?.SetPlan(plan, limit);
@@ -331,11 +349,10 @@ public sealed class GameHub : IDisposable
         var plan = session is null ? saved.Plan : saved.Plan.Without(Handheld.Driver?.Theirs(driver) ?? new());
         if (session is null && plan.Driver is { } planned) driver = planned.Or(driver); // how it will be once the game opens
         var own = Try(() => SettingsOf(game)?.Read()) ?? new Dictionary<Option, string>();
-        var agreed = (saved.Restore ? Try(() => SettingsOf(game)?.Read(restored: true)) ?? own : own)
-            .With(saved.Later).With(saved.Later is null ? null : game.Profile.Settings?.WithEveryChange);
+        var agreed = game.Profile.Settings.After(saved.Restore ? Try(() => SettingsOf(game)?.Read(restored: true)) ?? own : own, saved.Later);
         var stats = session?.Going ?? (Log.Read(game.Profile.Id) is [.., var last] ? last.Stats : FrameStats.Empty);
         return new(game.Profile, stats, driver, agreed, plan, Handheld.Helpers(), Try(() => ModIds(game)) ?? [], own,
-            session?.State.Screen == ScreenMode.Exclusive, session?.Escapes == true);
+            session?.State.Screen == ScreenMode.Exclusive, session?.Escapes == true, saved.Mode);
 
         T? Try<T>(Func<T?> read) where T : class
         {
@@ -344,9 +361,36 @@ public sealed class GameHub : IDisposable
         }
     }
 
-    /// <summary>Whether what has been measured is from after its mode was picked. The graphics only change with the game closed.</summary>
-    public bool Tried(KnownGame game) => Saved(game.Profile.Id) is { Mode: not null, Later: null, Since: { } since }
-        && (SessionOf(game) is { } session ? session.Began : Log.Read(game.Profile.Id) is [.., var last] ? last.Start : since) > since;
+    /// <summary>How a game would be without any mode.</summary>
+    public Own Own(KnownGame game, Situation now)
+    {
+        var saved = Saved(game.Profile.Id);
+        var own = saved.Own ?? new(now.Settings, new());
+        // What somebody else has changed in the driver since is theirs too.
+        own = own with { Driver = new GamePlan(null, Driver: own.Driver).Without(Theirs(game)).Driver ?? new() };
+        if (saved.Own is null && saved.Mode is null || SettingsOf(game) is not { } settings) return own;
+        try
+        {
+            if (saved.Own is null) return own with { Settings = settings.Read(restored: true) }; // picked before anybody wrote it down
+            // What is not as we left it has been changed since in the menu of the game, and that is theirs too.
+            var (there, ours) = settings.ReadOurs();
+            return own with { Settings = there.With(own.Settings.Where(o => ours.Contains(o.Key) || saved.Later?.ContainsKey(o.Key) == true).ToDictionary()) };
+        }
+        catch (Exception e) when (Trouble.Expected(e)) { return own; } // whoever asks has already been told
+    }
+
+    /// <summary>Whether what has been measured is from after its mode was picked. The graphics only change with the game closed.
+    /// And there has to be enough of it: a title screen says nothing of how the game runs, and nobody can tell one from the other.</summary>
+    public bool Tried(KnownGame game)
+    {
+        if (Saved(game.Profile.Id) is not { Mode: not null, Later: null, Since: { } since }) return false;
+        if (SessionOf(game) is { } session) return session.Began > since && session.Overall.Seconds / 60 >= Trial.Enough;
+        return Log.Read(game.Profile.Id) is [.., var last] && last.Start > since && last.Minutes >= Trial.Enough;
+    }
+
+    /// <summary>The panel is over the game, though Windows may say that the game is still in front. One in exclusive full screen has lost it, with
+    /// its limit. Any other goes on as it was, and the player may be playing with the panel beside it.</summary>
+    public bool PanelOpen { get; set; }
 
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
     public bool MoreOptions { get; set; }
@@ -374,8 +418,10 @@ public sealed class GameHub : IDisposable
                 Plan = proposal.Plan,
                 Before = ByHand(saved, proposal.Plan),
                 Later = proposal.Set.Count == 0 ? saved.Later : saved.Later.With(proposal.Set),
-                Trial = mixed ? null : Trial.Of(proposal, now, session?.Lately(), saved.Trial),
+                Trial = mixed ? null : Trial.Of(proposal, now, session?.Lately(), saved.Trial, saved.Own),
                 Mode = mode, Since = mode is null ? null : DateTimeOffset.Now,
+                Own = mode is not null ? Own(game, now).Under(proposal, now) : saved.Own?.Moved(proposal.Set, saved.Plan, proposal.Plan),
+                Low = mode is null ? saved.Low : proposal.Low,
             };
             Save(game.Profile.Id, mode is null && proposal.Set.Count == 0 && proposal.Plan.Driver == saved.Plan.Driver ? then : then.Both(mode));
             Put(session, proposal.Plan, saved.Plan);
@@ -419,7 +465,7 @@ public sealed class GameHub : IDisposable
             Return(game, saved with
             {
                 Plan = trial.OldPlan, Before = ByHand(saved, trial.OldPlan),
-                Later = trial.OldSet.Count > 0 ? trial.OldSet : null, Trial = null, Mode = null,
+                Later = trial.OldSet.Count > 0 ? trial.OldSet : null, Trial = null, Mode = null, Own = trial.OldOwn,
             });
         }
     }
@@ -429,7 +475,11 @@ public sealed class GameHub : IDisposable
         Saved(game.Profile.Id) is { Trial: { } trial, Later: null } && SessionOf(game)?.Lately() is { } lately ? trial.Judge(lately) : null;
 
     /// <summary>The last change stays without being judged any more: the player is happy with it, or nobody could tell.</summary>
-    public void Keep(KnownGame game) { lock (_lock) Save(game.Profile.Id, Saved(game.Profile.Id) with { Trial = null }); }
+    /// <param name="moved">Options of the game that they have moved by hand meanwhile.</param>
+    public void Keep(KnownGame game, IReadOnlyDictionary<Option, string>? moved = null)
+    {
+        lock (_lock) if (Saved(game.Profile.Id) is var saved) Save(game.Profile.Id, saved with { Trial = null, Own = saved.Own?.Moved(moved, saved.Plan, saved.Plan) });
+    }
 
     public bool CanUndo(KnownGame game) => Saved(game.Profile.Id) is { Before: not null } or { Later: not null } or { Plan.Driver: not null } or { Plan.Saving: true } or { Other.Saving: true } || SessionOf(game) is { Failed: not null }
         || !Saved(game.Profile.Id).Restore && SettingsOf(game)?.CanRestore == true || Active is null && Handheld.Driver?.Changed == true;
@@ -443,9 +493,9 @@ public sealed class GameHub : IDisposable
         {
             var (saved, settings) = (Saved(game.Profile.Id), SettingsOf(game));
             bool later = settings?.CanRestore == true && IsOpen(game);
-            if (!later) settings?.Restore();
+            var kept = later ? [] : settings?.Restore() ?? [];
             var plan = (saved.Before ?? saved.Plan) with { Driver = null, Saving = false };
-            Save(game.Profile.Id, saved with { Plan = plan, Before = null, Restore = later, Later = null, Trial = null, Mode = null, Other = saved.Other?.Undone() });
+            Save(game.Profile.Id, saved with { Plan = plan, Before = null, Restore = later, Later = null, Trial = null, Mode = null, Other = saved.Other?.Undone(), Own = null });
             _waiting = true;
             string? failed = null;
             if (SessionOf(game) is { } session)
@@ -455,11 +505,15 @@ public sealed class GameHub : IDisposable
             }
             // While another game is open, what the driver has is for that one.
             else if (Active is null && Handheld.Driver?.Restore() == false) failed = "El driver no me deja leer uno de sus ajustes. Lo intentaré otra vez al cerrar el próximo juego.";
-            told = failed ?? (later ? "Hecho. Los gráficos del propio juego vuelven a estar como antes en cuanto lo cierres." : "Todo vuelve a estar como antes.");
+            told = failed ?? (later ? "Hecho. Los gráficos del propio juego vuelven a estar como antes de mi primer cambio en cuanto lo cierres." : $"Todo vuelve a estar como antes de mi primer cambio{But(kept)}.");
         }
         PlanChanged?.Invoke(game.Profile.Id);
         return told;
     }
+
+    // What is not as it was, because somebody else has changed it since. Nobody can say who, so it is left alone.
+    private static string But(IReadOnlyList<Option> kept) => kept.Count == 0 ? ""
+        : $", menos {string.Join(", ", kept.Select(o => Proposals.Names[o]))}: ha cambiado después, en el menú del juego o por el propio juego, y lo dejo así";
 
     // What had to wait until its game was closed. If something goes wrong, it waits for the next one that is, or for the app to start again.
     private void Finish()
@@ -473,13 +527,14 @@ public sealed class GameHub : IDisposable
             try
             {
                 if (SettingsOf(game) is not { } settings) throw new SettingsException("Abre el juego una vez para que sepa dónde está.");
-                if (saved.Restore) settings.Restore();
+                var kept = saved.Restore ? settings.Restore() : [];
                 bool none = saved.Later is { } set && settings.Apply(set).Count == set.Count;
                 Save(id, saved with { Restore = false, Later = null, Trial = none || saved.Restore ? null : saved.Trial }); // with two things changed, nobody could tell
+                string later = _again?.Game.Profile.Id == id ? "Lo abro otra vez." : "Lo verás la próxima vez que lo abras.";
                 Tell(none ? $"Esta versión de {name} no tiene los ajustes que íbamos a cambiar."
-                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes." : $"Ya he cambiado los gráficos de {name}. Lo verás la próxima vez que lo abras.");
+                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes de mi primer cambio{But(kept)}." : $"Ya he cambiado los gráficos de {name}. {later}", id, untilOpen: !none);
             }
-            catch (Exception e) when (Trouble.Expected(e)) { Tell($"No he podido cambiar los gráficos de {name}. Lo intentaré otra vez al cerrar el próximo juego. {Trouble.Text(e)}"); }
+            catch (Exception e) when (Trouble.Expected(e)) { Tell($"No he podido cambiar los gráficos de {name}. Lo intentaré otra vez al cerrar el próximo juego. {Trouble.Text(e)}", id); }
         }
     }
 
@@ -545,7 +600,7 @@ public sealed class GameHub : IDisposable
             do
             {
                 try { Tick(); }
-                catch (Exception e) when (e is not OperationCanceledException) { Message?.Invoke(Trouble.Text(e)); }
+                catch (Exception e) when (e is not OperationCanceledException) { Tell(Trouble.Text(e)); }
             }
             while (await timer.WaitForNextTickAsync(stop));
         }
@@ -573,16 +628,16 @@ public sealed class GameHub : IDisposable
             else
             {
                 var (open, front) = Handheld.Look(running.ProcessId);
-                bool away = front?.Id != running.ProcessId;
+                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && inFront && Session?.State.Screen == ScreenMode.Exclusive, away = panel || !inFront;
                 // The first one to open may have been a launcher, or a game that is still there while another is played.
-                if (away && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
+                if (!inFront && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
                 else if (!open) Stop();
                 else
                 {
                     changed = false;
                     Session?.Look();
                     OpenAgain(open: true);
-                    if (away) Session?.Away(panel: front?.Id == Environment.ProcessId);
+                    if (away) Session?.Away(panel);
                     else Session?.Here();
                     if (!away && _measuring is null && _measureFailures is > 0 and < 3) StartMeasuring();
                     // Nobody looks at a launcher for a minute, so this is the program that mods go beside.
@@ -616,8 +671,9 @@ public sealed class GameHub : IDisposable
                 if (then is not null && then != now.Plan) told = session.Failed ?? $"Ahora {With(_battery)}: {Say(now.Plan.Target, now.Plan.Saving)}.";
             }
         }
-        if (told is not null) Tell(told);
         foreach (var id in others) PlanChanged?.Invoke(id);
+        NoLonger(ref _plug);
+        if (told is not null) Tell(_plug = told);
     }
 
     public static string With(bool battery) => battery ? "con batería" : "con el cargador";
@@ -634,7 +690,7 @@ public sealed class GameHub : IDisposable
         var before = Games;
         try { Reload(); }
         catch (Exception e) when (Trouble.Expected(e)) { return; } // Steam may be writing its files
-        if (!Games.Select(g => (g.Profile.Id, g.Folder)).SequenceEqual(before.Select(g => (g.Profile.Id, g.Folder)))) GamesChanged?.Invoke();
+        if (!Games.Select(g => (g.Profile.Id, g.Folder, g.Downloading)).SequenceEqual(before.Select(g => (g.Profile.Id, g.Folder, g.Downloading)))) GamesChanged?.Invoke();
     }
 
     private void Begin(RunningGame running)
@@ -648,7 +704,7 @@ public sealed class GameHub : IDisposable
             if (running.Game.Profile.Exe.Length > 0 || ProgramFolder(running.Game) is null) Save(id, Saved(id) with { ExePath = running.ExePath });
             if (ModsOf(running.Game) is { } installer) (mods, byHand) = ([.. installer.Installed().Select(m => m.Name)], installer.NamesByHand(running.Game.Profile.Mods));
         }
-        catch (Exception e) when (Trouble.Expected(e)) { Message?.Invoke(Trouble.Text(e)); } // no reason to leave the game without its limit
+        catch (Exception e) when (Trouble.Expected(e)) { Tell(Trouble.Text(e)); } // no reason to leave the game without its limit
         (_running, _looks) = (running, 0);
         var session = new GameSession(id, Saved(id).Plan, Handheld.Driver, Log, () => Handheld.Now(mods, running.Game.Build) with { ModsByHand = byHand }, Handheld.RefreshHz(),
             Handheld.Power, Saved(id).Enough is { } enough ? (enough.Fps, enough.Watts) : null);
@@ -657,7 +713,8 @@ public sealed class GameHub : IDisposable
         {
             Live?.Invoke(s);
             // Where they will find it, whatever they open next. What was never asked for here is not a loss.
-            if (ours && !session.Limits && session.Failed is null && s.Plan is { Target: not null } or { Free: true }) Tell(s.Message);
+            if (ours && !session.Limits && session.Failed is null && s.Plan is { Target: not null } or { Free: true }) Tell(_lost = s.Message);
+            else if (session.Limits) NoLonger(ref _lost);
             ours = session.Limits;
         };
         Session = session;
@@ -674,17 +731,16 @@ public sealed class GameHub : IDisposable
         catch (Exception e) when (Trouble.Expected(e))
         {
             _measureFailures++;
-            Message?.Invoke(_notMeasuring = $"No puedo medir. {Trouble.Text(e)}");
+            Tell(_notMeasuring = $"No puedo medir. {Trouble.Text(e)}");
         }
         void Measured(Frame frame)
         {
-            if (_notMeasuring is not null) MeasuringIsBack();
+            if (Volatile.Read(ref _notMeasuring) is not null) NoLonger(ref _notMeasuring);
             session.Add(frame);
         }
     }
 
-    private volatile string? _notMeasuring; // what the player has been told about it, while it is so
-    private void MeasuringIsBack() { if (Interlocked.Exchange(ref _notMeasuring, null) is { } told) Over?.Invoke(told); }
+    private string? _notMeasuring; // what the player has been told about it, while it is so
 
     // Comes from the thread that measures. The next tick tries again, a few times.
     private void MeasuringStopped(GameSession session, string told, string? why)
@@ -701,7 +757,7 @@ public sealed class GameHub : IDisposable
             _notMeasuring = told;
         }
         if (why is not null) RememberWhy(why);
-        Message?.Invoke(told);
+        Tell(told);
     }
 
     private void Stop()
@@ -709,17 +765,19 @@ public sealed class GameHub : IDisposable
         KeepEnough();
         _measuring?.Dispose();
         _measuring = null;
-        MeasuringIsBack(); // or there is nothing to measure
+        NoLonger(ref _notMeasuring); // or there is nothing to measure
+        NoLonger(ref _plug);
+        NoLonger(ref _lost);
         string? failed = null;
         try { Session?.End(); }
         catch (Exception e) when (Trouble.Expected(e)) { failed = $"{(Handheld.Driver?.Changed == true ? "No he podido dejar el driver como estaba" : Handheld.Power?.Changed == true ? "No he podido devolver los vatios. Elige otra vez tu modo en Armoury Crate" : "No he podido guardar cómo ha ido")}. {Trouble.Text(e)}"; }
         (_running, Session, _waiting) = (null, null, true);
-        if (failed is not null) Message?.Invoke(failed); // it is not only of that game
+        if (failed is not null) Tell(failed); // it is not only of that game
     }
 
     private void TryRestoreDriver()
     {
-        try { Handheld.Power?.Restore(); }
+        try { Handheld.Power?.Restore(last: true); }
         catch (Exception e) when (Trouble.Expected(e)) { }
         try { if (Handheld.Driver?.Changed == true) Handheld.Driver.Restore(); }
         catch (Exception e) when (Trouble.Expected(e)) { } // it will be tried again after the next game

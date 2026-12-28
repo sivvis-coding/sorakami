@@ -77,7 +77,6 @@ public class StartTests
         settings.OpenedAlone(DateTime.Now);
         settings.HearsOutside = true;
         Assert.Equal("", settings.HeardText); // on the desktop it is seen
-        settings.HearsOutside = false;
         s.Handheld.InXboxMode = true;
         settings.OpenedAlone(DateTime.Now);
         Assert.Equal("Con otra cosa delante, aún no me ha llegado ningún botón del mando.", settings.HeardText);
@@ -90,6 +89,9 @@ public class StartTests
         Assert.Equal("Me has llamado a las 09:05, pero Windows no me ha dejado ponerme delante.", settings.HeardText);
         settings.Came(new(2026, 12, 25, 9, 6, 0), front: true);
         Assert.Equal("Me has llamado a las 09:06 y he venido.", settings.HeardText);
+        s.Handheld.InXboxMode = false;
+        settings.Came(new(2026, 12, 25, 9, 7, 0), front: true);
+        Assert.Equal("", settings.HeardText); // what was so in Xbox mode is not left there
     }
 
     [AvaloniaFact]

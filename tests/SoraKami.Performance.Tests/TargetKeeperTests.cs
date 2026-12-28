@@ -83,4 +83,46 @@ public class TargetKeeperTests
         Assert.Equal(expected, Repeat(k, Going(fps, fps), 3).Cap);
         Assert.Equal(KeeperAction.None, Repeat(k, Going(expected, fps), 50).Action);
     }
+
+    /// <summary>What was seen on the handheld: from 120 to 30 in a menu, and minutes to come back once playing.</summary>
+    [Theory]
+    [InlineData(120, 31, 70, 60)]
+    [InlineData(120, 31, 140, 120)]
+    [InlineData(60, 33, 80, 60)]
+    public void After_a_loading_screen_it_is_back_in_seconds_and_at_once(int chosen, double loading, double playing, int expected)
+    {
+        var k = new TargetKeeper(chosen);
+        Repeat(k, Going(loading, loading), 6);
+        Assert.InRange(k.Cap!.Value, 30, 40);
+        Assert.Equal((KeeperAction.Raise, expected), (Repeat(k, Going(k.Cap.Value, playing), 3).Action, k.Cap));
+        Assert.Equal(KeeperAction.None, Repeat(k, Going(expected, playing), 50).Action);
+    }
+
+    [Theory]
+    [InlineData(30, 140, .2)] // nothing works hard
+    [InlineData(30, 30, .2)] // it waits by itself, and the processor looks busy
+    [InlineData(60, 61, .5)]
+    public void A_game_that_holds_itself_back_does_not_lower_it(double fps, double capable, double gpu)
+    {
+        var k = new TargetKeeper(120);
+        Assert.Equal(KeeperAction.None, Repeat(k, Going(fps, capable) with { GpuShare = gpu }, 50).Action);
+    }
+
+    [Fact]
+    public void With_the_graphics_at_their_most_30_sharp_is_all_that_there_is()
+    {
+        var k = new TargetKeeper(60);
+        Assert.Equal(40, Repeat(k, Going(30, 30) with { GpuShare = .98 }, 3).Cap);
+    }
+
+    /// <summary>A place where the room is never real must not move the limit all the time.</summary>
+    [Fact]
+    public void It_does_not_go_up_and_down_all_the_time()
+    {
+        var k = new TargetKeeper(60);
+        int moves = 0;
+        for (int i = 0; i < 12 * 30; i++) // half an hour
+            if (k.Observe(k.Cap == 60 ? Going(48, 48) : Going(40, 75)).Action != KeeperAction.None) moves++;
+        Assert.InRange(moves, 2, 20);
+    }
 }

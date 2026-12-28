@@ -129,7 +129,7 @@ public class VoiceTests
     {
         using var s = Playing();
         string told = "";
-        s.Hub.Message += m => told = m;
+        s.Hub.Message += m => told = m.Text;
         s.Handheld.Voice.Thinking = () => throw new VoiceException("Instala eso.");
         s.Press(Pad.Y);
         s.Until(() => s.Voice.Detail == "Instala eso.");
@@ -146,7 +146,7 @@ public class VoiceTests
     {
         using var s = Playing();
         string told = "";
-        s.Hub.Message += m => told = m;
+        s.Hub.Message += m => told = m.Text;
         File.WriteAllText(Path.Combine(s.Handheld.DataFolder, "reports"), ""); // where the folder should be
         s.Press(Pad.Y);
         s.Until(() => s.Widget.Toast.StartsWith("No he podido apuntarlo."));

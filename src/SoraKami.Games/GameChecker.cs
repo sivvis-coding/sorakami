@@ -78,6 +78,11 @@ internal sealed class GameChecker(string folder, List<GameError> errors)
         }
         CheckValues(s.WithEveryChange, "game.json", "settings.withEveryChange", s);
         Unless(s.WithEveryChange?.Keys.All(o => o == Option.Preset) != false, file, "settings.withEveryChange", "can only have 'preset'.");
+        foreach (var (option, leader) in s.Follows ?? new Dictionary<Option, Option>())
+        {
+            Unless(s.Options.ContainsKey(option) && s.Options.ContainsKey(leader), file, $"settings.follows.{Camel(option)}", "needs both options in settings.options.");
+            Unless(!s.Follows!.ContainsKey(leader), file, $"settings.follows.{Camel(option)}", $"'{Camel(leader)}' follows another one itself.");
+        }
     }
 
     private void CheckStep(RecipeStep step, string field, SettingsFile? settings, IReadOnlyList<ModInfo> mods)

@@ -52,6 +52,30 @@ public class InstalledTests
     }
 
     [AvaloniaFact]
+    public void One_that_is_still_being_downloaded_says_so_and_is_not_opened()
+    {
+        using var s = new Stage();
+        int at = s.Handheld.Library.FindIndex(g => g.Name == "Plain");
+        var whole = s.Handheld.Library[at];
+        s.Handheld.Library[at] = whole with { Downloading = true };
+        s.Hub.Reload();
+        s.Show();
+        string Shown() => s.Main.Library.Games.Single(g => g.Name == "Plain").State;
+        Assert.Equal("Descargándose", Shown());
+        s.Shot("downloading");
+        s.Main.Play(s.Main.Library.Games.Single(g => g.Name == "Plain"));
+        Assert.Equal("Steam todavía está descargando Plain. Cuando acabe, vuelve a pulsar.", s.Main.Toast);
+        Assert.Empty(s.Handheld.Opened);
+
+        s.Handheld.Library[at] = whole;
+        s.Press(Pad.X); // it has just finished, and nobody has looked again yet
+        Assert.Equal(["steam 2"], s.Handheld.Opened);
+        s.Main.ToLibraryCommand.Execute(null);
+        Look(s);
+        Assert.Equal("", Shown());
+    }
+
+    [AvaloniaFact]
     public void Games_come_and_go_while_it_is_open()
     {
         using var s = new Stage().Show();

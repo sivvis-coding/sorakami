@@ -201,6 +201,16 @@
             }
           },
           "description": "The value of the preset that means 'custom', if the game needs it whenever any other option changes."
+        },
+        "follows": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/optionName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/optionName"
+          },
+          "description": "Options that the game itself sets to the value of another one when it opens: {\"renderScale\": \"renderScaleMax\"}. Undoing then puts back both."
         }
       }
     },
@@ -230,37 +240,7 @@
     "alwaysHas": {
       "type": "array",
       "items": {
-        "enum": [
-          "preset",
-          "displayMode",
-          "vsync",
-          "hdr",
-          "frameCap",
-          "dynamicFps",
-          "frameGeneration",
-          "upscaler",
-          "upscalerQuality",
-          "sharpness",
-          "renderScale",
-          "dynamicResolution",
-          "renderScaleMin",
-          "renderScaleMax",
-          "globalIllumination",
-          "ambientOcclusion",
-          "shadows",
-          "reflections",
-          "volumetrics",
-          "effects",
-          "textures",
-          "drawDistance",
-          "animationDistance",
-          "vegetation",
-          "terrain",
-          "motionBlur",
-          "depthOfField",
-          "chromaticAberration",
-          "filmGrain"
-        ]
+        "$ref": "#/$defs/optionName"
       },
       "description": "What the game always does by itself, with no way to turn it off or no known 'off' value. Typically 'upscaler' or 'sharpness'. SoraKami then stops recommending RSR or RIS on top."
     },
@@ -287,6 +267,39 @@
     }
   },
   "$defs": {
+    "optionName": {
+      "enum": [
+        "preset",
+        "displayMode",
+        "vsync",
+        "hdr",
+        "frameCap",
+        "dynamicFps",
+        "frameGeneration",
+        "upscaler",
+        "upscalerQuality",
+        "sharpness",
+        "renderScale",
+        "dynamicResolution",
+        "renderScaleMin",
+        "renderScaleMax",
+        "globalIllumination",
+        "ambientOcclusion",
+        "shadows",
+        "reflections",
+        "volumetrics",
+        "effects",
+        "textures",
+        "drawDistance",
+        "animationDistance",
+        "vegetation",
+        "terrain",
+        "motionBlur",
+        "depthOfField",
+        "chromaticAberration",
+        "filmGrain"
+      ]
+    },
     "option": {
       "type": "object",
       "additionalProperties": false,
@@ -350,37 +363,7 @@
             "type": "string"
           },
           "propertyNames": {
-            "enum": [
-              "preset",
-              "displayMode",
-              "vsync",
-              "hdr",
-              "frameCap",
-              "dynamicFps",
-              "frameGeneration",
-              "upscaler",
-              "upscalerQuality",
-              "sharpness",
-              "renderScale",
-              "dynamicResolution",
-              "renderScaleMin",
-              "renderScaleMax",
-              "globalIllumination",
-              "ambientOcclusion",
-              "shadows",
-              "reflections",
-              "volumetrics",
-              "effects",
-              "textures",
-              "drawDistance",
-              "animationDistance",
-              "vegetation",
-              "terrain",
-              "motionBlur",
-              "depthOfField",
-              "chromaticAberration",
-              "filmGrain"
-            ]
+            "$ref": "#/$defs/optionName"
           },
           "description": "Options and the value to give them."
         },

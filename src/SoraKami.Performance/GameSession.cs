@@ -24,10 +24,11 @@ public sealed record GamePlan(int? Target = null, bool Auto = true, DriverState?
 /// <param name="Paused">The game draws nothing, so there is no telling how it runs now.</param>
 /// <param name="Ours">The limit there is comes from the plan. If not, what the player chose here is not being done.</param>
 /// <param name="Ignored">The driver has our limit, and the game goes well over it all the same.</param>
+/// <param name="Doubtful">It goes well over it, and it is too soon to say so.</param>
 /// <param name="Screen">The last time that it was measured.</param>
 /// <param name="Watts">Those that it has, when we are taking them away,</param>
 /// <param name="Found">and whether they are the fewest.</param>
-public sealed record LiveState(FrameStats Stats, GamePlan Plan, int? Cap, string Message, bool Ours = true, bool Paused = false, bool Ignored = false, ScreenMode Screen = ScreenMode.Unknown,
+public sealed record LiveState(FrameStats Stats, GamePlan Plan, int? Cap, string Message, bool Ours = true, bool Paused = false, bool Ignored = false, bool Doubtful = false, ScreenMode Screen = ScreenMode.Unknown,
     int? Watts = null, bool Found = false)
 {
     /// <summary>The most that the driver admits. It is how it is left without a limit, so it is not one.</summary>
@@ -118,7 +119,7 @@ public sealed class GameSession
             _escapes &= same;
             Coming(); // the panel is in front, or the game has just been opened
             _back |= back;
-            Apply(plan.Driver ?? new(), _back);
+            Apply(plan.Driver ?? new(), _back, asked: limit);
             try { _scaled = _driver?.Read().Rsr?.On ?? _scaled; }
             catch (DriverException) { } // the next look will tell
             Save(again: !same);
@@ -133,8 +134,7 @@ public sealed class GameSession
         lock (_lock)
         {
             if (_ended) return;
-            try { _power?.Restore(); }
-            catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { } // when the game is closed
+            GiveBack();
             (_watts, _enough) = (null, enough);
             Coming(); // with the plug, other programs put their own too
             SetPlan(plan, limit: false);
@@ -201,17 +201,18 @@ public sealed class GameSession
     /// <param name="again">With another limit, what was enough is not known any more.</param>
     private void Save(bool again)
     {
+        _waits = false;
         try
         {
             if (!_plan.Saving || !_measured || _power is null || _limiter != Limiter.Us || _keeper.Cap is not { } cap)
             {
                 _watts = null;
-                _power?.Restore();
+                _waits = _power?.Restore() == false;
                 return;
             }
             if (_watts is not null && !again) return;
-            _settled = 0;
-            if (_watts is not null) _power.Restore();
+            (_settled, _watts) = (0, null);
+            if (_waits = !_power.Restore() || _power.Most is null) return;
             // With one more than what was enough: it is easier to take it away than to begin short.
             _watts = _power.Most is { } most ? new(_power.Least, most, _enough is { } e && e.Fps == cap ? e.Watts + 1 : null) : null;
             if (_watts is { Short: true } && !Lent && !_power.Write(_watts.Watts)) _watts = null;
@@ -259,15 +260,22 @@ public sealed class GameSession
     private void LeaveWatts(string why)
     {
         (_watts, _message) = (null, why);
-        try { _power?.Restore(); }
-        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { } // when the game is closed
+        GiveBack();
     }
+
+    private void GiveBack()
+    {
+        try { _owed = _power?.Restore() == false; }
+        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { _owed = false; } // when the game is closed
+    }
+    private bool _owed; // the watts have to go back, and nobody could tell the mode
+    private bool _waits; // the same, and then they may be saved again
 
     /// <summary>The fewest watts with which it holds that limit, once they are known.</summary>
     public (int Fps, int Watts)? Enough { get { lock (_lock) return _watts is { Found: true } w && _keeper.Cap is { } cap ? (cap, w.Watts) : null; } }
 
     /// <summary>The player is looking at something else: what was being measured is not play. Call it at every look for as long as they are.</summary>
-    /// <param name="panel">It is SoraKami, over the game. They have not gone anywhere.</param>
+    /// <param name="panel">It is SoraKami, over the game. They have not gone anywhere, but a game that had the screen for itself no longer has it, nor its limit.</param>
     public void Away(bool panel = false)
     {
         lock (_lock)
@@ -277,9 +285,7 @@ public sealed class GameSession
             Coming();
             if (panel) { Return(); return; }
             if (++_gone != LooksToLend || _watts is null) return;
-            // What they have gone to may need them.
-            try { _power?.Restore(); }
-            catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { } // when the game is closed
+            GiveBack(); // what they have gone to may need them
             State = State with { Watts = null, Found = false };
         }
     }
@@ -313,7 +319,14 @@ public sealed class GameSession
     {
         lock (_lock)
         {
-            if (_ended || _quiet is not { } looks) return;
+            if (_ended) return;
+            if (_owed) GiveBack();
+            if (_waits)
+            {
+                Save(again: true);
+                _watts?.Again(); // part of this window was without them
+            }
+            if (_quiet is not { } looks) return;
             _quiet = looks + 1;
             if (_quiet != LooksToPause) return;
             _windows.Clear();
@@ -410,7 +423,7 @@ public sealed class GameSession
             }
             finally
             {
-                try { _power?.Restore(); }
+                try { _power?.Restore(last: true); }
                 finally { _driver?.Restore(); }
             }
         }
@@ -455,14 +468,15 @@ public sealed class GameSession
     }
 
     /// <summary>These options, and the limit while it is ours.</summary>
-    private void Apply(DriverState options, bool back = false)
+    /// <param name="asked">The player has just chosen it.</param>
+    private void Apply(DriverState options, bool back = false, bool asked = false)
     {
         try
         {
             if (back && (_back = _driver?.Restore() == false)) _message = _failed = "El driver no me deja leer uno de sus ajustes. Lo intentaré otra vez al cerrar el juego.";
             if ((back || !_begun) && _plan is { Target: null, Free: false } && !_back && _driver?.ReadCap() is { On: true }) _limiter = Limiter.Another; // nobody has asked for it to go
             _begun = true;
-            _driver?.Write(_limiter == Limiter.Us ? options with { Cap = CapFor(_keeper.Cap) } : options);
+            _driver?.Write(_limiter == Limiter.Us ? options with { Cap = CapFor(_keeper.Cap) } : options, anyway: asked);
         }
         catch (DriverException e) { GiveUp(e.Message); }
         // The way back could not be written down, so nothing was changed.
@@ -481,7 +495,7 @@ public sealed class GameSession
             Limiter.Nobody => _failed!,
             _ => "",
         };
-        State = new(stats, _plan, _limiter == Limiter.Us ? _keeper.Cap : Theirs(), _message.Length > 0 ? _message : why, _limiter == Limiter.Us, Paused, _limiter == Limiter.Us && _over >= WindowsToTell, _screen, Lent ? null : _watts?.Watts, !Lent && _watts?.Found == true);
+        State = new(stats, _plan, _limiter == Limiter.Us ? _keeper.Cap : Theirs(), _message.Length > 0 ? _message : why, _limiter == Limiter.Us, Paused, _limiter == Limiter.Us && _over >= WindowsToTell, _limiter == Limiter.Us && _over is > 0 and < WindowsToTell, _screen, Lent ? null : _watts?.Watts, !Lent && _watts?.Found == true);
         _escapes = _screen != ScreenMode.Exclusive && (_escapes || State is { Ignored: true, Screen: ScreenMode.Window });
         Changed?.Invoke(State);
 
