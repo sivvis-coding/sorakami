@@ -73,7 +73,7 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         var missing = changes.Keys.Where(o => file.Options.GetValueOrDefault(o) is not { } map || Find(text, map.Key) is null).ToArray();
         var there = changes.Where(c => !missing.Contains(c.Key)).ToArray();
         foreach (var (option, value) in there)
-            if (!file.Options[option].Allows(value) && earlier?.Before.GetValueOrDefault(option) != value) // what it had can always go back, whether the folder knows that value or not
+            if (!file.Options[option].Allows(value) && earlier?.Before.GetValueOrDefault(option) != value && earlier?.Led?.GetValueOrDefault(option) != value) // what it had can always go back, whether the folder knows that value or not
                 throw Cannot(value);
         if (there.Length == 0) return missing;
 
@@ -116,22 +116,24 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
     /// Puts everything back. If the player changed other things in the game meanwhile, those stay, and
     /// so does any option they have set themselves since.
     /// </summary>
-    /// <returns>Options that are not as they were before the first change, read again from the file.</returns>
+    /// <returns>Options that are not as they were before the first change.</returns>
     public IReadOnlyList<Option> Restore()
     {
         if (SafeFile.Read<Undo>(_undo) is not { } undo) return [];
         Ready();
         var (text, encoding, bytes) = Load();
+        var was = All(Decode(undo.Original).Text);
+        var now = was;
         if (!undo.Mixed && Hash(bytes) == undo.HashAfter) SafeFile.Write(path, undo.Original);
         else
         {
             foreach (var (option, before) in Back(undo, All(text)))
                 if (file.Options[option] is var map && Find(text, map.Key) is { } spot)
                     text = Replace(text, spot, before) is var put && Says(put, map.Key, before) ? put : text; // better ours than one that cannot be read
+            now = All(text);
             SafeFile.Write(path, Encode(text, encoding));
         }
         File.Delete(_undo);
-        var (was, now) = (All(Decode(undo.Original).Text), Read());
         return [.. was.With(undo.Before).Where(w => now.TryGetValue(w.Key, out var value) && !Same(w.Key, value, w.Value)).Select(w => w.Key).Order()];
     }
 

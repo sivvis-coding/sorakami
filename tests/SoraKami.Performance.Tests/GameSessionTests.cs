@@ -705,6 +705,28 @@ public class GameSessionTests : InFolder
     }
 
     [Fact]
+    public void Without_a_way_back_nothing_is_sent()
+    {
+        _amd.Now = _amd.Now with { Cap = None };
+        _amd.Stale = new(true, 60);
+        var s = Session(new(60));
+        Assert.Equal((0, None), (_amd.Writes.Count, _amd.Now.Cap!.Value));
+        s.End();
+        Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed));
+    }
+
+    [Fact]
+    public void When_the_limit_goes_down_nobody_says_that_the_game_is_over_it()
+    {
+        var s = Session(new(60));
+        List<LiveState> seen = [];
+        s.Changed += seen.Add;
+        Play(s, 50, 21);
+        Assert.Contains(seen, l => l.Cap == 40 && l.Message.StartsWith("No llega a 60"));
+        Assert.DoesNotContain(seen, l => l.Doubtful && l.Message.Length > 0);
+    }
+
+    [Fact]
     public void In_the_middle_of_the_game_it_is_somebody_who_has_chosen_it()
     {
         _amd.Now = _amd.Now with { Cap = None };

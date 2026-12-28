@@ -504,6 +504,37 @@ public class ScreenTests
     }
 
     [AvaloniaFact]
+    public void Once_a_mode_has_gone_further_it_does_not_come_back_by_itself()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas.Replace("Q_MEDIUM", "Q_VERY_HIGH"));
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        void Pick(string mode) { tab.PlayCommand.Execute(mode); s.Hub.Tick(); s.Settle(); }
+        void Played(double fps) { s.Hub.Log.Add(new("full", DateTimeOffset.Now, 10, 60, 60, FrameStats.Empty with { Frames = 5000, AvgFps = fps, CapableFps = fps, GpuShare = .98, Limit = Limit.Gpu }, s.Handheld.Now([], null))); tab.Refresh(); }
+        string Shadows() => File.ReadAllLines(s.SettingsPath).Single(l => l.StartsWith("Shadows="));
+        Pick("Performance");
+        Assert.Equal("Shadows=Q_MEDIUM", Shadows());
+        Played(45);
+        Assert.Equal("Va a 45 FPS. Pulsa Rendimiento otra vez y le saco más.", tab.ModeText);
+        Pick("Performance"); // first, frames in between
+        Pick("Performance"); // twice, and nobody has played yet
+        Assert.Equal(("Shadows=Q_MEDIUM", true), (Shadows(), s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+        Played(45);
+        Pick("Performance");
+        Assert.Equal(("Shadows=Q_LOW", true), (Shadows(), s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+        Played(50);
+        Assert.Equal("Este juego da para 50 FPS como mucho.", tab.ModeText);
+        Assert.Equal("Shadows=Q_LOW", Shadows());
+        Played(62);
+        Pick("Performance"); // and now that it holds
+        Assert.Equal("Shadows=Q_LOW", Shadows());
+        Pick("Quality");
+        Pick("Performance");
+        Assert.Equal("Shadows=Q_MEDIUM", Shadows()); // from the beginning
+    }
+
+    [AvaloniaFact]
     public void Below_the_lowest_limit_it_is_not_said_to_be_steady()
     {
         using var s = new Stage([Pretty]);
@@ -1336,5 +1367,13 @@ public class ScreenTests
         Plays(6);
         Assert.Equal((false, ScreenMode.Exclusive), (s.Hub.Session!.State.Ignored, s.Hub.Session.State.Screen));
         Assert.InRange(s.Hub.Session.Recent(1)[0], 39, 41); // it measures again
+
+        // Any other game goes on as it was, and may be played with the panel beside it.
+        s.Handheld.Screen = ScreenMode.Window;
+        Plays(6);
+        int measured = s.Hub.Session.Recent(1000).Count;
+        s.Toggle();
+        Plays(6);
+        Assert.True(s.Hub.Session.Recent(1000).Count > measured);
     }
 }

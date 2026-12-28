@@ -24,17 +24,16 @@ public sealed record GamePlan(int? Target = null, bool Auto = true, DriverState?
 /// <param name="Paused">The game draws nothing, so there is no telling how it runs now.</param>
 /// <param name="Ours">The limit there is comes from the plan. If not, what the player chose here is not being done.</param>
 /// <param name="Ignored">The driver has our limit, and the game goes well over it all the same.</param>
+/// <param name="Doubtful">It goes well over it, and it is too soon to say so.</param>
 /// <param name="Screen">The last time that it was measured.</param>
 /// <param name="Watts">Those that it has, when we are taking them away,</param>
 /// <param name="Found">and whether they are the fewest.</param>
-public sealed record LiveState(FrameStats Stats, GamePlan Plan, int? Cap, string Message, bool Ours = true, bool Paused = false, bool Ignored = false, ScreenMode Screen = ScreenMode.Unknown,
+public sealed record LiveState(FrameStats Stats, GamePlan Plan, int? Cap, string Message, bool Ours = true, bool Paused = false, bool Ignored = false, bool Doubtful = false, ScreenMode Screen = ScreenMode.Unknown,
     int? Watts = null, bool Found = false)
 {
     /// <summary>The most that the driver admits. It is how it is left without a limit, so it is not one.</summary>
     public const int NoCap = 1000;
     public static int? Real(int? cap) => cap < NoCap ? cap : null;
-    /// <summary>It goes well over our limit, and it is too soon to say that the game ignores it.</summary>
-    public bool Doubtful => Ours && !Ignored && Cap is { } cap && Stats.AvgFps > cap * GameSession.WellOver;
 }
 
 /// <summary>
@@ -323,7 +322,7 @@ public sealed class GameSession
         }
     }
     // A limit is never exact, and it may take a moment to be noticed: one window over it is nothing.
-    internal const double WellOver = 1.15;
+    private const double WellOver = 1.15;
     private const int WindowsToTell = 2;
 
     private const int LooksToPause = 3;
@@ -484,7 +483,7 @@ public sealed class GameSession
             Limiter.Nobody => _failed!,
             _ => "",
         };
-        State = new(stats, _plan, _limiter == Limiter.Us ? _keeper.Cap : Theirs(), _message.Length > 0 ? _message : why, _limiter == Limiter.Us, Paused, _limiter == Limiter.Us && _over >= WindowsToTell, _screen, Lent ? null : _watts?.Watts, !Lent && _watts?.Found == true);
+        State = new(stats, _plan, _limiter == Limiter.Us ? _keeper.Cap : Theirs(), _message.Length > 0 ? _message : why, _limiter == Limiter.Us, Paused, _limiter == Limiter.Us && _over >= WindowsToTell, _limiter == Limiter.Us && _over is > 0 and < WindowsToTell, _screen, Lent ? null : _watts?.Watts, !Lent && _watts?.Found == true);
         _escapes = _screen != ScreenMode.Exclusive && (_escapes || State is { Ignored: true, Screen: ScreenMode.Window });
         Changed?.Invoke(State);
 

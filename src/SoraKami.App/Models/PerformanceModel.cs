@@ -301,7 +301,11 @@ public sealed partial class PerformanceModel : ObservableObject
     public bool More { get => _hub.MoreOptions; private set { _hub.MoreOptions = value; OnPropertyChanged(); } }
     [RelayCommand] private void ToggleMore() => More = !More;
 
-    private Proposal For(PlayMode mode, Situation now) => Proposal.For(mode, now, _hub.Handheld.RefreshHz(), IsPerformance && IsShort(now), _hub.Own(_game, now));
+    private (Proposal What, bool Low) For(PlayMode mode, Situation now)
+    {
+        var (hz, own) = (_hub.Handheld.RefreshHz(), _hub.Own(_game, now));
+        return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now), _hub.Saved(_game.Profile.Id).Low, own) : (Proposal.For(mode, now, hz, own: own), false);
+    }
     private bool IsShort(Situation now) => _hub.Tried(_game) && now.Stats.Frames > 0 && !now.Stats.Reaches(Advisor.Smooth);
 
     [RelayCommand]
@@ -310,7 +314,8 @@ public sealed partial class PerformanceModel : ObservableObject
         var (picked, now) = (Enum.Parse<PlayMode>(mode), _hub.SituationOf(_game, _say));
         try
         {
-            _hub.Carry(_game, For(picked, now), now, picked);
+            var (what, low) = For(picked, now);
+            _hub.Carry(_game, what, now, picked, low);
             if (Session?.Failed is { } failed) _say(failed);
         }
         catch (Exception e) when (Trouble.Expected(e)) { _say(Trouble.Text(e)); }
@@ -333,7 +338,7 @@ public sealed partial class PerformanceModel : ObservableObject
             { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : IsShort(now) ? "bajo" : "medio")} en su menú, si tiene esa opción. "
                 + (untold ? "De los FPS me encargo yo." : $"Ahora va a {now.Stats.AvgFps:0} FPS."),
             _ when untold => "Listo. Juega un rato y te digo cómo va.",
-            PlayMode.Performance when IsShort(now) && For(PlayMode.Performance, now).Set.Count > 0 => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
+            PlayMode.Performance when IsShort(now) && Proposals.Changes(For(PlayMode.Performance, now).What, now) is not ([], []) => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
             PlayMode.Performance when IsShort(now) => $"Este juego da para {now.Stats.AvgFps:0} FPS como mucho.",
             PlayMode.Performance => $"Va a {now.Stats.AvgFps:0} FPS.",
             _ when now.Stats.Reaches(Advisor.Smooth) => "Va a 60 FPS también en Calidad.",

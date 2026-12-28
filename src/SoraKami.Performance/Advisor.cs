@@ -67,7 +67,7 @@ public static class Advisor
 
     /// <summary>What a mode is made of. As in <see cref="Advise"/>, the first ones are the most important.</summary>
     /// <param name="s">With the FPS of that mode.</param>
-    /// <param name="short">It has been played like this already, and it was not enough.</param>
+    /// <param name="short">It has been played like this already, also with frames in between if there can be, and it was not enough.</param>
     public static IReadOnlyList<Advice> For(PlayMode mode, Situation s, bool @short = false)
     {
         List<Advice> all = [.. Clashes(s).Select(c => Alone(s, c)), .. Limit(s)];
@@ -77,7 +77,7 @@ public static class Advisor
             if (Upscaling(s) is { } scale) all.Add(Alone(s, new("Activa el escalado del juego", "", Set: scale)));
             var between = s.Stats.Reaches(Smooth) ? [] : Generation(s).Where(a => a is { Set: not null } or { Driver: not null }).Select(a => Alone(s, a)).ToArray();
             all.AddRange(between);
-            all.Add(new("Baja los gráficos", "", Set: Proposals.At(@short && between.Length == 0 ? Level.Low : Level.Medium, s, atMost: true)));
+            all.Add(new("Baja los gráficos", "", Set: Proposals.At(@short ? Level.Low : Level.Medium, s, atMost: true)));
         }
         else
         {

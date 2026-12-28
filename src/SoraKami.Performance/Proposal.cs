@@ -41,13 +41,29 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
     /// <summary>All that a mode changes in a game.</summary>
     /// <param name="hz">What the screen admits. The limit goes down by itself to what the game holds.</param>
     /// <param name="short">See <see cref="Advisor.For"/>.</param>
-    /// <param name="own">The options of the game without any mode. Each mode begins from them, and not from what another has left: it always does the same.</param>
-    public static Proposal For(PlayMode mode, Situation now, int hz, bool @short = false, IReadOnlyDictionary<Option, string>? own = null)
+    /// <param name="own">How it all is without any mode. Each mode begins from that, and not from what another has left: it always does the same.</param>
+    public static Proposal For(PlayMode mode, Situation now, int hz, bool @short = false, Own? own = null)
     {
         int fps = mode == PlayMode.Performance ? Math.Clamp(hz, Advisor.Smooth, GamePlan.HighestTarget) : Advisor.Smooth;
-        var then = now with { Plan = now.Plan.At(fps) with { Auto = true }, Settings = own ?? now.Settings };
+        var then = now with { Plan = now.Plan.At(fps) with { Auto = true } };
+        if (own is not null) then = then with { Settings = own.Settings, Driver = own.Driver.Or(now.Driver), Plan = own.Driver == new DriverState() ? then.Plan : then.Plan.And(own.Driver) };
         var what = All(Advisor.For(mode, then, @short), null, then) ?? new(Goal.Other, then.Plan, new Dictionary<Option, string>());
-        return own is null ? what : what with { Set = own.With(what.Set).Where(o => now.Settings.ContainsKey(o.Key) && !now.Is(o.Key, o.Value)).ToDictionary() };
+        if (own is null) return what;
+        var end = own.Settings.With(what.Set);
+        return what with { Set = end.Where(o => now.Settings.ContainsKey(o.Key) && !now.Is(o.Key, o.Value) && (what.Set.ContainsKey(o.Key) || !ComesAlong(o.Key))).ToDictionary() };
+
+        // The preset that says that the graphics are chosen one by one, and what the game moves by itself after another option: it would only move it again.
+        bool ComesAlong(Option option) => what.Set.Count > 0 && now.Game.Settings?.WithEveryChange?.ContainsKey(option) == true
+            || now.Game.Settings?.Follows?.TryGetValue(option, out var leader) == true && end.TryGetValue(leader, out var led) && now.Is(leader, led) && now.Is(option, led);
+    }
+
+    /// <summary>The FPS first, picked again. It goes as far as it can only once the game has fallen short with all the rest, and from then on it stays there.</summary>
+    /// <param name="falls">The game has been played like this, and it does not reach what it should.</param>
+    /// <param name="low">It had gone that far already.</param>
+    public static (Proposal What, bool Low) Again(Situation now, int hz, bool falls, bool low, Own own)
+    {
+        var what = For(PlayMode.Performance, now, hz, low, own);
+        return low || !falls || Proposals.Changes(what, now) is not ([], []) ? (what, low) : (For(PlayMode.Performance, now, hz, true, own), true);
     }
 
     /// <summary>The same, without what of the plan of then somebody else has changed since: only what it changes is agreed on.</summary>
@@ -59,6 +75,17 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
         Plan = Plan, Driver = Plan.Driver?.Or(now.Driver) ?? now.Driver,
         Settings = now.Settings.With(Set),
     };
+}
+
+/// <summary>How a game is without any mode: its options, and what of the driver a mode has changed, as it was.</summary>
+public sealed record Own(IReadOnlyDictionary<Option, string> Settings, DriverState Driver)
+{
+    /// <summary>With a mode picked. What it changes of the driver is written down the first time.</summary>
+    public Own Under(Proposal mode, Situation now) => this with { Driver = Driver.Or(now.Driver.Where(of => of(mode.Plan.Driver ?? new()) is { } its && of(now.Driver) is { } had && !had.SameEffect(its))) };
+
+    /// <summary>What the player moves by hand is theirs.</summary>
+    public Own Moved(IReadOnlyDictionary<Option, string>? set, GamePlan before, GamePlan after) =>
+        new(Settings.With(set), Driver.Where(of => of(before.Driver ?? new()) == of(after.Driver ?? new())));
 }
 
 /// <summary>An option of the game for the player to move by hand.</summary>

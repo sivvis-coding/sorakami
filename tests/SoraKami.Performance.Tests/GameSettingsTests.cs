@@ -290,6 +290,18 @@ public class GameSettingsTests : InFolder
         Assert.Equal("65", s.Read()[Option.RenderScale]);
     }
 
+    [Fact]
+    public void What_the_game_has_moved_can_go_back_to_a_value_that_the_folder_does_not_know()
+    {
+        File.WriteAllText(File_, Led);
+        var s = Leading();
+        File.WriteAllText(File_, Led.Replace("<SCALE>65", "<SCALE>130"));
+        s.Apply(Most("100"));
+        Played();
+        s.Apply(new Dictionary<Option, string> { [Option.RenderScale] = "130" });
+        Assert.Equal("130", s.Read()[Option.RenderScale]);
+    }
+
     [Theory, MemberData(nameof(All))]
     public void The_preset_can_be_what_is_asked_for(SettingsFormat format, string text)
     {

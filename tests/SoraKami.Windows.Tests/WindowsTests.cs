@@ -219,9 +219,8 @@ public class AsusPowerTests
     [InlineData(0, "Turbo", false)] // one of both has yet to change
     [InlineData(2, "Equilibrado", false)]
     [InlineData(1, null, false)]
-    [InlineData(4, "Performance", false)]
-    [InlineData(7, "Silent", false)]
-    public void The_mode_is_only_known_when_both_say_the_same(int index, string? plan, bool known) => Assert.Equal(known, AsusPower.Agree(index, plan));
+    [InlineData(4, "Performance", true)] // another one, by hand perhaps: what matters is that it is not the one there was
+    public void The_mode_is_only_known_when_both_say_the_same(int index, string? plan, bool known) => Assert.Equal(known ? index : null, AsusPower.Which(index, plan));
 
     [Fact]
     public void Windows_says_which_power_plan_is_on() { if (OperatingSystem.IsWindows()) Assert.False(string.IsNullOrWhiteSpace(AsusPower.PowerPlan())); }

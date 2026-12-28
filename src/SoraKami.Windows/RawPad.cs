@@ -9,7 +9,7 @@ namespace SoraKami.Windows;
 /// </summary>
 internal sealed unsafe partial class RawPad : IDisposable
 {
-    private const uint Input = 0x00FF, Changed = 0x00FE;
+    private const uint Input = 0x00FF, Changed = 0x00FE, Name = 0x20000007;
     private const ushort Desktop = 1, GamepadUsage = 5, Buttons = 9;
     private readonly nint _window;
     // What each one needs to be understood, or null if it is not one of those, and what it had down the last time.
@@ -46,7 +46,12 @@ internal sealed unsafe partial class RawPad : IDisposable
         }
         _last.Clear();
         ushort held = 0;
-        foreach (var it in _pads.Values) held |= it.Held;
+        foreach (var (pad, it) in _pads)
+        {
+            if (it.Held == 0) continue;
+            uint size = 0; // unplugged with something down, nobody else may say that it has gone
+            if (GetRawInputDeviceInfoW(pad, Name, null, ref size) == 0) held |= it.Held; else _pads.Remove(pad);
+        }
         return held;
     }
 
@@ -69,7 +74,7 @@ internal sealed unsafe partial class RawPad : IDisposable
     /// <returns>Null if it does not work with XInput: its buttons could be in any order.</returns>
     private static byte[]? Describe(nint pad)
     {
-        const uint Name = 0x20000007, How = 0x20000005;
+        const uint How = 0x20000005;
         uint letters = 0, size = 0;
         if (GetRawInputDeviceInfoW(pad, Name, null, ref letters) != 0 || letters is 0 or > 1024) return null;
         var name = new char[letters];
@@ -91,7 +96,7 @@ internal sealed unsafe partial class RawPad : IDisposable
             uint length = (uint)report.Length;
             if (HidP_GetUsages(0, Buttons, 0, down, ref count, h, r, length) != Done) count = 0;
             int hat = HidP_GetUsageValue(0, Desktop, 0, Hat, out uint way, h, r, length) == Done ? (int)way : 0;
-            int z = HidP_GetUsageValue(0, Desktop, 0, Z, out uint both, h, r, length) == Done ? (int)both : Middle;
+            int z = HidP_GetUsageValue(0, Desktop, 0, Z, out uint both, h, r, length) == Done ? (int)Math.Min(both, 0xFFFF) : Middle;
             return As(new(down, (int)count), hat, z);
         }
     }

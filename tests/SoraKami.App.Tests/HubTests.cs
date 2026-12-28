@@ -236,6 +236,22 @@ public class HubTests
     }
 
     [AvaloniaFact]
+    public void What_is_taken_back_is_not_what_the_player_had()
+    {
+        using var s = Playing();
+        var game = Full(s.Hub);
+        s.Handheld.Capable = 45;
+        var now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, Proposal.For(PlayMode.Quality, now, 120, own: s.Hub.Own(game, now)), now, PlayMode.Quality);
+        var own = s.Hub.Saved("full").Own!;
+        Play(s, 190);
+        Agree(s, ("para", "fluidez"), ("renderScaleMin", "25"));
+        Assert.Equal("25", s.Hub.Saved("full").Own!.Settings[Option.RenderScaleMin]);
+        s.Hub.TakeBack(game);
+        Assert.Equal(own.Settings[Option.RenderScaleMin], s.Hub.Saved("full").Own!.Settings[Option.RenderScaleMin]);
+    }
+
+    [AvaloniaFact]
     public void Taking_back_the_only_change_leaves_nothing_to_undo()
     {
         using var s = Playing();

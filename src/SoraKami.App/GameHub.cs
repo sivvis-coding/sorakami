@@ -19,13 +19,15 @@ namespace SoraKami.App;
 /// <param name="Trial">The last change, until the player knows whether it has helped.</param>
 /// <param name="Mode">What goes first, while nothing else has been chosen after it,</param>
 /// <param name="Since">and when that was picked.</param>
-/// <param name="Own">The options of the game before any mode, since the first one that was picked.</param>
+/// <param name="Own">How the game was before any mode, since the first one that was picked,</param>
+/// <param name="OwnThen">and before the last change, while that is being judged.</param>
+/// <param name="Low">The mode has gone as far as it can, because the game did not hold with less.</param>
 /// <param name="Enough">The fewest watts with which it held a limit.</param>
 /// <param name="Battery">What of it is not the same without the charger is for playing with the battery.</param>
 /// <param name="Other">That, the other way. Null if nothing has been chosen there: then what is chosen here is for both.</param>
 public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? AddedName = null,
     GamePlan? Before = null, bool Restore = false, IReadOnlyDictionary<Option, string>? Later = null, Trial? Trial = null, PlayMode? Mode = null, DateTimeOffset? Since = null, Enough? Enough = null,
-    bool Battery = false, PowerChoice? Other = null, IReadOnlyDictionary<Option, string>? Own = null)
+    bool Battery = false, PowerChoice? Other = null, Own? Own = null, Own? OwnThen = null, bool Low = false)
 {
     private PowerChoice Chosen => new(Plan.Target, Plan.Auto, Plan.Free, Plan.Saving, Before, Mode, Since, Enough);
 
@@ -329,6 +331,7 @@ public sealed class GameHub : IDisposable
                 Before = plan.Target == saved.Plan.Target && saved.Before is { } before ? before with { Auto = plan.Auto } : null, // the automatic does not make it theirs
                 Trial = plan == saved.Plan ? saved.Trial : null, // with something else changed nobody could tell what has helped
                 Mode = plan with { Saving = saved.Plan.Saving } == saved.Plan ? saved.Mode : null,
+                Own = saved.Own?.Moved(null, saved.Plan, plan),
             };
             Save(game.Profile.Id, plan.Driver == saved.Plan.Driver ? then : then.Both(null));
             SessionOf(game)?.SetPlan(plan, limit);
@@ -360,19 +363,20 @@ public sealed class GameHub : IDisposable
         }
     }
 
-    /// <summary>The options that a game would have without any mode.</summary>
-    public IReadOnlyDictionary<Option, string> Own(KnownGame game, Situation now)
+    /// <summary>How a game would be without any mode.</summary>
+    public Own Own(KnownGame game, Situation now)
     {
         var saved = Saved(game.Profile.Id);
-        if (saved.Own is null && saved.Mode is null || SettingsOf(game) is not { } settings) return now.Settings;
+        var own = saved.Own ?? new(now.Settings, new());
+        if (saved.Own is null && saved.Mode is null || SettingsOf(game) is not { } settings) return own;
         try
         {
-            if (saved.Own is not { } own) return settings.Read(restored: true); // picked before anybody wrote it down
+            if (saved.Own is null) return own with { Settings = settings.Read(restored: true) }; // picked before anybody wrote it down
             // What is not as we left it has been changed since in the menu of the game, and that is theirs too.
             var (there, ours) = (settings.Read(), settings.Ours());
-            return there.With(own.Where(o => ours.Contains(o.Key) || saved.Later?.ContainsKey(o.Key) == true).ToDictionary());
+            return own with { Settings = there.With(own.Settings.Where(o => ours.Contains(o.Key) || saved.Later?.ContainsKey(o.Key) == true).ToDictionary()) };
         }
-        catch (Exception e) when (Trouble.Expected(e)) { return now.Settings; } // whoever asks has already been told
+        catch (Exception e) when (Trouble.Expected(e)) { return own with { Settings = now.Settings }; } // whoever asks has already been told
     }
 
     /// <summary>Whether what has been measured is from after its mode was picked. The graphics only change with the game closed.
@@ -382,7 +386,8 @@ public sealed class GameHub : IDisposable
         && began > since && minutes >= MinutesToTell;
     private const double MinutesToTell = 3;
 
-    /// <summary>The panel is over the game, though Windows may say that the game is still in front.</summary>
+    /// <summary>The panel is over the game, though Windows may say that the game is still in front. One in exclusive full screen has lost it, with
+    /// its limit. Any other goes on as it was, and the player may be playing with the panel beside it.</summary>
     public bool PanelOpen { get; set; }
 
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
@@ -394,8 +399,9 @@ public sealed class GameHub : IDisposable
     /// <summary>Makes the changes: at once what can be, and the rest when the game is closed.</summary>
     /// <param name="now">What the player was looking at when they agreed.</param>
     /// <returns>How it was, for <see cref="Return"/>.</returns>
-    /// <param name="mode">It is all that this mode asks for.</param>
-    public SavedGame Carry(KnownGame game, Proposal proposal, Situation now, PlayMode? mode = null)
+    /// <param name="mode">It is all that this mode asks for,</param>
+    /// <param name="low">going as far as it can.</param>
+    public SavedGame Carry(KnownGame game, Proposal proposal, Situation now, PlayMode? mode = null, bool low = false)
     {
         SavedGame was;
         lock (_lock)
@@ -413,7 +419,8 @@ public sealed class GameHub : IDisposable
                 Later = proposal.Set.Count == 0 ? saved.Later : saved.Later.With(proposal.Set),
                 Trial = mixed ? null : Trial.Of(proposal, now, session?.Lately(), saved.Trial),
                 Mode = mode, Since = mode is null ? null : DateTimeOffset.Now,
-                Own = mode is not null ? Own(game, now) : saved.Own is { } own && proposal.Set.Count > 0 ? own.With(proposal.Set) : saved.Own, // what is moved by hand is theirs
+                Own = mode is not null ? Own(game, now).Under(proposal, now) : saved.Own?.Moved(proposal.Set, saved.Plan, proposal.Plan),
+                OwnThen = saved.Trial is null ? saved.Own : saved.OwnThen, Low = low,
             };
             Save(game.Profile.Id, mode is null && proposal.Set.Count == 0 && proposal.Plan.Driver == saved.Plan.Driver ? then : then.Both(mode));
             Put(session, proposal.Plan, saved.Plan);
@@ -457,7 +464,7 @@ public sealed class GameHub : IDisposable
             Return(game, saved with
             {
                 Plan = trial.OldPlan, Before = ByHand(saved, trial.OldPlan),
-                Later = trial.OldSet.Count > 0 ? trial.OldSet : null, Trial = null, Mode = null,
+                Later = trial.OldSet.Count > 0 ? trial.OldSet : null, Trial = null, Mode = null, Own = saved.OwnThen,
             });
         }
     }
@@ -470,7 +477,7 @@ public sealed class GameHub : IDisposable
     /// <param name="moved">Options of the game that they have moved by hand meanwhile.</param>
     public void Keep(KnownGame game, IReadOnlyDictionary<Option, string>? moved = null)
     {
-        lock (_lock) if (Saved(game.Profile.Id) is var saved) Save(game.Profile.Id, saved with { Trial = null, Own = moved is null ? saved.Own : saved.Own?.With(moved) });
+        lock (_lock) if (Saved(game.Profile.Id) is var saved) Save(game.Profile.Id, saved with { Trial = null, Own = saved.Own?.Moved(moved, saved.Plan, saved.Plan) });
     }
 
     public bool CanUndo(KnownGame game) => Saved(game.Profile.Id) is { Before: not null } or { Later: not null } or { Plan.Driver: not null } or { Plan.Saving: true } or { Other.Saving: true } || SessionOf(game) is { Failed: not null }
@@ -620,7 +627,7 @@ public sealed class GameHub : IDisposable
             else
             {
                 var (open, front) = Handheld.Look(running.ProcessId);
-                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && inFront, away = panel || !inFront;
+                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && inFront && Session?.State.Screen == ScreenMode.Exclusive, away = panel || !inFront;
                 // The first one to open may have been a launcher, or a game that is still there while another is played.
                 if (!inFront && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
                 else if (!open) Stop();

@@ -45,19 +45,20 @@ public sealed unsafe partial class AsusPower : IPower, IDisposable
 
     /// <summary>
     /// The console itself always answers 7 (seen on the ROG Xbox Ally X), which is none of them. Armoury Crate writes down the one that is on,
-    /// where nobody has promised that it will stay, and each one brings its power plan. Only when both say the same is it known.
+    /// where nobody has promised that it will stay, and each one brings its power plan. Only when both say the same is one of the three known.
     /// </summary>
     public int? Mode()
     {
         try
         {
             using var kept = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\ASUS\ARMOURY CRATE Service\ThrottlePlugin\ROG ATKStatus");
-            return kept?.GetValue("ThermalPolicyIndex") is int index && Agree(index, PowerPlan()) ? index : null;
+            return kept?.GetValue("ThermalPolicyIndex") is int index ? Which(index, PowerPlan()) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
     }
 
-    internal static bool Agree(int index, string? plan) => (index, plan?.Trim().ToLowerInvariant()) is (0, "performance") or (1, "turbo" or "pd turbo") or (2, "silent");
+    /// <returns>Null while both do not say the same. Of a mode that is none of the three, as the one by hand, it is enough to know that it is another.</returns>
+    internal static int? Which(int index, string? plan) => index is < 0 or > 2 || (index, plan?.Trim().ToLowerInvariant()) is (0, "performance") or (1, "turbo" or "pd turbo") or (2, "silent") ? index : null;
 
     /// <summary>The name of the power plan that is on, or null.</summary>
     internal static string? PowerPlan()

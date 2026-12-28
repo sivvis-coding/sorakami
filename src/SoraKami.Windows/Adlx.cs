@@ -114,11 +114,13 @@ public sealed unsafe class Adlx : IAmdDriver
     // The driver may refuse a value while the option is off, so: on, value, and off last.
     private static void WriteOne(nint o, int flagSlot, int? valueSlot, Setting? wanted, Setting? now, string name, bool anyway = false)
     {
-        if (wanted is not { } w || now is not { } n || w == n && !(anyway && w.On)) return;
+        if (wanted is not { } w || now is not { } n || w == n && !anyway) return;
         bool changeValue = valueSlot is not null && (w.Value != n.Value && (w.On || n.On) || anyway && w.On);
         if (w.On && (!n.On || anyway)) SetFlag(o, flagSlot, true, $"activar {name}");
         if (changeValue) SetInt(o, valueSlot!.Value, w.Value, $"ajustar {name}");
-        if (!w.On && n.On) SetFlag(o, flagSlot, false, $"desactivar {name}");
+        if (w.On || !n.On && !anyway) return;
+        try { SetFlag(o, flagSlot, false, $"desactivar {name}"); }
+        catch (DriverException) when (!n.On) { } // as far as it says, there was nothing to turn off
     }
 
     public void Dispose()

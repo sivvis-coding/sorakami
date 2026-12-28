@@ -34,7 +34,7 @@ public sealed class DriverGuard(IAmdDriver driver, string undoFile)
         ? undo with { Before = undo.Before with { Cap = u.Before }, After = undo.After with { Cap = u.After }, Undone = null } : undo;
 
     /// <param name="anyway">The limit is sent even if it is the one there seems to be. After another program has changed it, the driver may
-    /// go on saying the one from before, and then the player would choose theirs and nothing would happen.</param>
+    /// go on saying the one from before, and then the player would choose theirs and nothing would happen. Only if there is a way back for it.</param>
     public void Write(DriverState wanted, bool anyway = false)
     {
         lock (_lock)
@@ -46,7 +46,7 @@ public sealed class DriverGuard(IAmdDriver driver, string undoFile)
             var ours = undo.After.Where(of => of(now) is not { } its || Ours(undo, of, its));
             var next = new Undo(undo.Before.Only(ours).Or(now.Only(change)), change.Or(ours), change == new DriverState() ? undo.Until : now.Only(change), Lost());
             if (next != undo) SafeFile.Write(undoFile, next);
-            var sent = anyway && now.Cap is not null ? wanted.Only(new(Cap: wanted.Cap)).Or(change) : change;
+            var sent = anyway && now.Cap is not null && next.Before.Cap is not null ? wanted.Only(new(Cap: wanted.Cap)).Or(change) : change;
             if (sent != new DriverState())
             {
                 _known = false;
