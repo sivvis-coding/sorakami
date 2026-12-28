@@ -9,6 +9,12 @@ Turns frames into decisions: how the game runs, what limits it, which cap it can
 - **Knows:** Games.
 - **Must not:** call Windows directly, or know about trophies or how a mod gets into a game. What a mod needs of its game comes in the game folder.
 
+## When the limit moves by itself
+
+With «Automático», `TargetKeeper` lowers it to the next even step when the game cannot hold the one chosen: after 15 seconds far from it, or half a minute when it nearly gets there. A stop with power to spare does not lower it, because the game would stop with any limit. It goes back up when there is clear room, and each time that this does not last it waits longer. The 15 and 30 seconds are chosen, not measured: **still to be tried on the handheld.**
+
+As the game opens, the options that another program has put back are sent once more, and only then. A limit that is not ours is left alone.
+
 ## The limit of the driver does not hold every game
 
 The limit is AMD's Frame Rate Target Control, and AMD only offers it [in exclusive full screen](https://www.amd.com/en/products/software/adrenalin/frtc.html), from 30 to 200 FPS, with DirectX 9 to 12 and Vulkan. [ADLX](https://github.com/GPUOpen-LibrariesAndSDKs/ADLX/blob/main/SDK/Include/I3DSettings.h) says "in full-screen applications". Without borders it may work or not.

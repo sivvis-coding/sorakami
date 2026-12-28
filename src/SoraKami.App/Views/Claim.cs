@@ -19,10 +19,10 @@ internal sealed class Claim
     private nint _other;
 
     // What Windows does, for the tests to do without it.
-    internal Func<nint> Front { get; init; } = () => OperatingSystem.IsWindows() ? FrontWindow.Current() : 0;
-    internal Func<PadWindow, nint> Handle { get; init; } = w => OperatingSystem.IsWindows() && w.TryGetPlatformHandle() is { } me ? me.Handle : 0;
-    internal Func<nint, bool> IsGameBar { get; init; } = w => OperatingSystem.IsWindows() && FrontWindow.IsGameBar(w);
-    internal Action PutGameBarAway { get; init; } = () => { if (OperatingSystem.IsWindows()) FrontWindow.PutGameBarAway(); };
+    internal Func<nint> Front { get; init; } = () => App.OnWindows ? FrontWindow.Current() : 0;
+    internal Func<PadWindow, nint> Handle { get; init; } = w => App.OnWindows && w.TryGetPlatformHandle() is { } me ? me.Handle : 0;
+    internal Func<nint, bool> IsGameBar { get; init; } = w => App.OnWindows && FrontWindow.IsGameBar(w);
+    internal Action PutGameBarAway { get; init; } = () => { if (App.OnWindows) FrontWindow.PutGameBarAway(); };
     internal Action<PadWindow> Take { get; init; } = w => w.TakeControls();
 
     public Claim() => _timer.Tick += (_, _) => Look();

@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- The game folders travel inside the program. -->
     <EmbeddedResource Include="../../games/**/*.json" LogicalName="games/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
+    <!-- For the version of the widget that goes with this one. -->
+    <EmbeddedResource Include="../../widget/Package.appxmanifest" LogicalName="widget.xml" />
     <InternalsVisibleTo Include="SoraKami.App.Tests" />
     <!-- 1 GB, many times what it uses. A few bytes in Downloads can say that they are millions of files, and opening them would leave the game without memory. -->
     <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="1073741824" />

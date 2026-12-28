@@ -12,8 +12,9 @@ public readonly record struct KeeperDecision(KeeperAction Action, int? Cap, stri
 public sealed class TargetKeeper
 {
     public const int Floor = 30;
-    private const int BadWindowsToLower = 3, GoodWindowsToRaise = 3, WindowsToTrust = 24;
-    private const double HoldRatio = .93, RaiseMargin = 1.15;
+    // A window that falls far short counts as two. One that nearly gets there may be only a heavy place, and 40 is seen more than 55.
+    private const int BadToLower = 6, GoodWindowsToRaise = 3, WindowsToTrust = 60, MissedRoom = 6, LongestWait = 64; // times GoodWindowsToRaise: a quarter of an hour
+    private const double HoldRatio = .93, FarRatio = .8, RaiseMargin = 1.15;
 
     private readonly int[] _steps; // highest first
     private int _step, _bad, _good, _raisePenalty = 1, _sinceRaise = WindowsToTrust;
@@ -40,16 +41,17 @@ public sealed class TargetKeeper
     {
         if (Cap is not { } cap || window.Frames < 20) return new(KeeperAction.None, Cap, "");
 
-        // Average alone hides unevenness: the slowest 1 % must not be far below either.
-        bool holds = window.AvgFps >= cap * HoldRatio && window.Low1Fps >= cap * .7;
-        _bad = holds || HoldsItself(window, cap) ? 0 : _bad + 1;
-        _good = holds && _step > 0 && window.CapableFps >= _steps[_step - 1] * RaiseMargin ? _good + 1 : 0;
+        // Average alone hides unevenness: the slowest 1 % must not be far below either. But with power to spare it is the game that stops
+        // for a moment, as when it reads the next place, and it would with any limit.
+        bool holds = window.AvgFps >= cap * HoldRatio && (window.Low1Fps >= cap * .7 || window.CapableFps >= cap * RaiseMargin);
+        _bad = holds || HoldsItself(window, cap) ? 0 : _bad + (window.AvgFps < cap * FarRatio ? 2 : 1);
+        _good = holds && _step > 0 && window.CapableFps >= _steps[_step - 1] * RaiseMargin ? _good + 1 : Math.Max(0, _good - MissedRoom); // after a long wait, one heavy moment does not begin it again
         _sinceRaise++;
 
-        if (_bad >= BadWindowsToLower && _step < _steps.Length - 1)
+        if (_bad >= BadToLower && _step < _steps.Length - 1)
         {
             // Failing soon after going up means the room was not real: wait longer before trying again.
-            _raisePenalty = _sinceRaise < WindowsToTrust ? Math.Min(_raisePenalty * 2, 16) : Math.Max(_raisePenalty / 2, 1);
+            _raisePenalty = _sinceRaise < WindowsToTrust ? Math.Min(_raisePenalty * 2, LongestWait) : Math.Max(_raisePenalty / 2, 1);
             // Above 60 there are too many steps to go down one by one while the player waits.
             do _step++; while (cap > 60 && _step < _steps.Length - 1 && _steps[_step] > window.AvgFps / HoldRatio);
             _bad = _good = 0;

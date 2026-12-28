@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Xml.Linq;
 using SoraKami.App.Models;
 using SoraKami.Performance;
 
@@ -8,6 +9,14 @@ namespace SoraKami.App;
 public static class Facts
 {
     public static string Version { get; } = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0]; // without the code that goes after it
+
+    /// <summary>That of the widget for Game Bar that goes with this SoraKami. It has its own, because it does not change with each one.</summary>
+    public static System.Version Widget { get; } = ReadWidget();
+    private static System.Version ReadWidget()
+    {
+        using var manifest = Assembly.GetExecutingAssembly().GetManifestResourceStream("widget.xml")!;
+        return System.Version.Parse(XDocument.Load(manifest).Root!.Elements().Single(e => e.Name.LocalName == "Identity").Attribute("Version")!.Value);
+    }
 
     /// <summary>For Claude: what the panel says of the game, and nothing else about the console or its player.</summary>
     /// <param name="saved">What is remembered of that game.</param>

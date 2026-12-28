@@ -96,7 +96,16 @@ public sealed class GameSession
     }
 
     /// <summary>Applies the plan. Call it once the game is open. If the driver did not obey the last time, what was left behind goes back first.</summary>
-    public void Start() => SetPlan(_plan, back: true);
+    public void Start()
+    {
+        _opening = WindowsToOpen;
+        SetPlan(_plan, back: true);
+    }
+    private const int WindowsToOpen = 2;
+    private int _opening; // windows left in which the game has just been opened
+
+    /// <summary>How many times the options of the driver, apart from the limit, have been sent. What was read of them before is old.</summary>
+    public int Sent { get; private set; }
 
     /// <param name="limit">The player has asked for this limit. If not, the one there is stays, although it has been lowered or is of another program.</param>
     /// <param name="back">What the plan says nothing about goes back to how the player had it.</param>
@@ -167,9 +176,9 @@ public sealed class GameSession
             var stats = FrameStats.From(window, _keeper.Cap);
             _screen = window.GroupBy(f => f.Screen).MaxBy(g => g.Count())!.Key;
             _message = "";
-            if (Insist())
+            if (InsistOnOptions() || Insist())
             {
-                Tell(FrameStats.Empty); // it was measured without the limit
+                Tell(FrameStats.Empty); // it was measured without the limit, or with other options
                 return;
             }
             NoticeOthers();
@@ -191,7 +200,7 @@ public sealed class GameSession
                 _over = 0; // it was measured with the limit before
             }
             else if (_watts is not null && TakeAway(stats)) _over = 0;
-            else _over = _limiter == Limiter.Us && _keeper.Cap is { } cap && stats.AvgFps > cap * WellOver ? _over + 1 : 0;
+            else if (!_covered) _over = _limiter == Limiter.Us && _keeper.Cap is { } cap && stats.AvgFps > cap * WellOver ? _over + 1 : 0;
             Tell(stats);
         }
     }
@@ -291,7 +300,18 @@ public sealed class GameSession
     }
 
     /// <summary>The game is in front. Call it at every look too.</summary>
-    public void Here() { lock (_lock) if (!_ended) Return(); }
+    /// <param name="covered">With the panel over it. In a window that takes from it the limit of the driver, and it is not the game that ignores it.</param>
+    public void Here(bool covered = false)
+    {
+        lock (_lock)
+        {
+            if (_ended) return;
+            if (_covered && !covered) _windows.Clear(); // part of it was with the panel
+            _covered = covered;
+            Return();
+        }
+    }
+    private bool _covered;
 
     // A notice may take the front for a moment, and the watts are not worth moving for that.
     private const int LooksToLend = 2;
@@ -454,6 +474,22 @@ public sealed class GameSession
         return true;
     }
 
+    // The same with the options, but only as the game opens: later somebody may well have wanted them as they were.
+    private bool InsistOnOptions()
+    {
+        if (_opening == 0) return false;
+        _opening--;
+        if (_driver is null || _plan.Driver is not { } wanted) return false;
+        DriverState back;
+        try { back = wanted.Only(_driver.PutBack(_driver.Read())); }
+        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { return false; }
+        if (back == new DriverState()) return false;
+        if (!Insist()) NoticeOthers(); // the limit goes with them, and must not go over the one of somebody else
+        (_opening, _message) = (0, "Otro programa ha cambiado los ajustes de AMD al abrir el juego. Los he puesto otra vez como los tienes aquí.");
+        Apply(back);
+        return true;
+    }
+
     // Two programs setting the same limit would fight for ever. The other one wins, and the player is told.
     private void NoticeOthers()
     {
@@ -481,6 +517,7 @@ public sealed class GameSession
         catch (DriverException e) { GiveUp(e.Message); }
         // The way back could not be written down, so nothing was changed.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GiveUp("No puedo guardar cómo estaba el driver, así que no lo toco. Mira si el disco está lleno."); }
+        if (options != new DriverState()) Sent++; // now, because it may be read while it is being changed
 
         void GiveUp(string why) => (_message, _failed, _limiter) = (why, why, Limiter.Nobody);
     }

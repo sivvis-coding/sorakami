@@ -129,7 +129,9 @@ public sealed class DemoHandheld : IHandheld
     public Task<byte[]?> Picture(int appId) => Pictures(appId);
     public (bool Open, Program? Front) Look(int process) => (Running.Any(p => p.Id == process), Running.LastOrDefault(p => p.InFront));
     public Conditions Now(IReadOnlyList<string> mods, string? gameBuild) => new(OnBattery, "Mejor rendimiento", "demo", 1, false, 8000, Amd.State, [], mods, gameBuild);
-    public IReadOnlyList<string> Helpers() => [];
+    /// <summary>Programs that are open and help the game, or get in its way.</summary>
+    public List<string> Helping { get; } = [];
+    public IReadOnlyList<string> Helpers() => Helping;
     public int RefreshHz() => 120;
     public Permission Permission() => Allowed;
     public Task<bool> Grant() { Allowed = Windows.Permission.NeedsSignOut; return Task.FromResult(true); }
@@ -149,6 +151,10 @@ public sealed class DemoHandheld : IHandheld
     public Task OpenWithWindows(bool on) { _starts = on || Stuck; return Task.CompletedTask; }
     public void ShowStartupList() => Opened.Add("startup list");
     public bool OpensFromGameBar { get; set; }
+    public Version? Widget { get; set; } = Facts.Widget;
+    /// <summary>What Windows does with it. By itself, nothing.</summary>
+    public Func<string, string, bool> Installs { get; set; } = (_, _) => false;
+    public Task<bool> InstallWidget(string package, string sha256) => Task.FromResult(Installs(package, sha256));
     public bool InXboxMode { get; set; }
     public bool HasXboxMode { get; set; }
     /// <summary>Nothing newer, and nothing to change.</summary>

@@ -2,7 +2,9 @@
 name: widget
 on:
   push:
-    paths: [widget/**, tools/try-widget.ps1, .github/workflows/widget.yml]
+    branches: ["**"]
+    paths: [widget/**, tools/try-widget.ps1, src/SoraKami.Windows/GameBarWidget.cs, .github/workflows/widget.yml]
+  workflow_call: # each version takes it from here
 permissions:
   contents: read
 jobs:
@@ -29,6 +31,10 @@ jobs:
           Get-ChildItem out -Recurse -File | ForEach-Object { "$($_.Length) $($_.FullName)" }
       - run: tools/try-widget.ps1 out
         shell: powershell
+      # As the app does it, over the one that is open.
+      - run: dotnet test tests/SoraKami.Windows.Tests --filter "FullyQualifiedName~GameBarWidget"
+        env:
+          SORAKAMI_WIDGET: ${{ github.workspace }}/out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

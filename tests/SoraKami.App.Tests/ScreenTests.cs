@@ -48,6 +48,7 @@ public class ScreenTests
         s.Game.Performance.FeelCommand.Execute("Blurry");
         s.Game.Tab = tab;
         s.Settle();
+        if (tab == 2) s.Until(() => s.Game.Trophies.Rows.Count == 3); // the list comes from another thread
 
         WalkEverywhere(s, () => { if (tab == 2) s.Game.Trophies.Selected = s.Game.Trophies.Rows[0]; }); // moving along the list changes the other half
     }
@@ -110,7 +111,7 @@ public class ScreenTests
         s.StartGame("Full");
         Assert.Equal("Full", s.Game.Name);
         Assert.Equal("Midiendo…", s.Game.Performance.Headline);
-        foreach (var f in s.Handheld.Play(22)) s.Hub.Session!.Add(f);
+        foreach (var f in s.Handheld.Play(37)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal("Ajustado a 40", s.Game.Performance.Headline);
         Assert.Equal("límite 40", s.Game.Performance.CapText);
@@ -1120,10 +1121,10 @@ public class ScreenTests
     {
         using var s = new Stage { Online = false }.Show();
         s.Press(Pad.A, Pad.LB);
-        Assert.Contains("Steam no responde", s.Game.Trophies.Nothing);
+        s.Until(() => s.Game.Trophies.Nothing.Contains("Steam no responde"));
         s.Online = true;
         s.Press(Pad.LB, Pad.RB);
-        Assert.Equal("0 de 3", s.Game.Trophies.Score);
+        s.Until(() => s.Game.Trophies.Score == "0 de 3");
         s.Online = false;
         s.Press(Pad.B, Pad.B, Pad.A, Pad.LB);
         Assert.Equal("0 de 3", s.Game.Trophies.Score);
@@ -1167,7 +1168,7 @@ public class ScreenTests
         s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
         s.StartGame("Full");
         s.ShowWidget();
-        foreach (var f in s.Handheld.Play(28)) s.Hub.Session!.Add(f);
+        foreach (var f in s.Handheld.Play(43)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal("Ajustado a 40", s.Widget.Game!.Performance.Headline);
         s.Widget.Game.Performance.FeelCommand.Execute("Blurry");
@@ -1177,6 +1178,7 @@ public class ScreenTests
         AllInside(s, "FPS");
         s.Press(Pad.RB);
         Assert.True(s.Widget.OnTrophies);
+        s.Until(() => s.Widget.Game!.Trophies.Rows.Count == 3);
         s.Shot("9-widget-trophies");
         WalkEverywhere(s, () => s.Widget.Game!.Trophies.Selected = s.Widget.Game.Trophies.Rows[1]); // the one with a counter
         AllInside(s, "Trofeos");
@@ -1204,6 +1206,7 @@ public class ScreenTests
         Assert.Equal(new Performance.Setting(true, 120), s.Handheld.Amd.State.Cap);
         s.Press(Pad.RB);
         var t = s.Widget.Game!.Trophies;
+        s.Until(() => t.Rows.Count == 3);
         Assert.Equal("Primer jefe", t.Title);
         s.Widget.NextCommand.Execute(null);
         Assert.Equal("Coleccionista", t.Title);
@@ -1224,10 +1227,11 @@ public class ScreenTests
         s.Show();
         s.StartGame("Full");
         s.Game.Tab = 2;
-        s.Settle();
+        s.Until(() => s.Game.Trophies.Rows.Count == 3); // the list comes from another thread
         var app = s.Game.Trophies;
         s.ShowWidget();
         s.Press(Pad.RB);
+        s.Until(() => s.Widget.Game!.Trophies.Rows.Count == 3);
         s.Widget.Game!.Trophies.ToggleDoneCommand.Execute(null); // Primer jefe
         s.Settle();
         Assert.Equal("1 de 3", app.Score);
@@ -1392,6 +1396,22 @@ public class ScreenTests
     }
 
     /// <summary>With the panel over it, a game that had the screen for itself goes on in a window and without its limit. It is because of us.</summary>
+    [AvaloniaFact]
+    public void With_the_panel_over_a_window_nobody_says_that_it_ignores_the_limit()
+    {
+        using var s = new Stage();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(40));
+        s.StartGame("Full");
+        void Plays(int looks) { for (int i = 0; i < looks; i++) { s.Hub.Tick(); foreach (var f in s.Handheld.Play(2)) s.Hub.Session!.Add(f); } }
+        (s.Handheld.Deaf, s.Handheld.Capable, s.Handheld.Screen) = (true, 115, ScreenMode.Window);
+        s.Hub.PanelOpen = true;
+        Plays(15);
+        Assert.Equal((false, false), (s.Hub.Session!.State.Ignored, s.Hub.Session.Escapes));
+        s.Hub.PanelOpen = false;
+        Plays(15);
+        Assert.Equal((true, true), (s.Hub.Session.State.Ignored, s.Hub.Session.Escapes));
+    }
+
     [AvaloniaFact]
     public void With_the_panel_over_it_nobody_judges_the_limit()
     {

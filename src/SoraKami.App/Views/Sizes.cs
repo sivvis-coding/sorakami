@@ -21,7 +21,7 @@ public sealed class Sizes
     public Sizes(GameHub hub, WidgetWindow small, MainWindow whole)
     {
         (_hub, _small, _whole) = (hub, small, whole);
-        Game = () => OperatingSystem.IsWindows() && hub.ActiveProcess is { } game ? FrontWindow.Of(game) : 0;
+        Game = () => App.OnWindows && hub.ActiveProcess is { } game ? FrontWindow.Of(game) : 0;
     }
 
     /// <summary>What the buttons do: brings it over a game in the size that the player wants, the whole window without one, and away with whichever is there.</summary>

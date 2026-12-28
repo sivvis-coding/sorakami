@@ -24,7 +24,7 @@ public partial class MainWindow : PadWindow
     private const int TitleHeight = 34;
     private void PaintTitle()
     {
-        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } me) FrontWindow.PaintTitle(me.Handle, Of("Ground"), Of("Text"));
+        if (App.OnWindows && TryGetPlatformHandle() is { } me) FrontWindow.PaintTitle(me.Handle, Of("Ground"), Of("Text"));
         uint Of(string name) => ((ISolidColorBrush)this.FindResource(ActualThemeVariant, name)!).Color.ToUInt32() & 0xFFFFFF;
     }
 

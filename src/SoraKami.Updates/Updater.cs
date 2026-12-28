@@ -39,24 +39,53 @@ public sealed partial class Updater(HttpClient http, string current, string? exe
     public async Task<Update?> Look(CancellationToken stop = default)
     {
         if (exe is null) return null;
+        return await Newest("SoraKami.exe", "No he podido mirar si hay una versión nueva.", stop).ConfigureAwait(false) is { } newest && newest.Version > _current ? newest : null;
+    }
+
+    /// <summary>Brings the newest widget for Game Bar, which is not in all the versions: it only changes now and then.</summary>
+    /// <param name="progress">From 0 to 1. Called from another thread.</param>
+    /// <returns>Where it is, and its SHA-256, for whoever installs it to look at it again.</returns>
+    /// <exception cref="UpdateException">It could not be, and why.</exception>
+    public async Task<(string File, string Sha256)> BringWidget(Action<double> progress, CancellationToken stop = default)
+    {
+        const string Name = "SoraKami.Widget.msix";
+        var widget = await Newest(Name, "No he podido buscar el widget. Mira la conexión y vuelve a pulsar.", stop).ConfigureAwait(false)
+            ?? throw new UpdateException("No encuentro el widget en la página de SoraKami. Prueba otro día.");
+        var file = Path.Combine(folder, "widget", $"{widget.Version}-{Name}");
         try
         {
-            using var ask = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/sivvis-coding/sorakami/releases?per_page=10");
+            if (!await Download.To(file, http, widget.Address, widget.Size, widget.Sha256, progress, stop).ConfigureAwait(false))
+                throw new UpdateException("Lo descargado no es lo que esperaba, así que lo he borrado. Prueba otra vez.");
+            return (file, widget.Sha256);
+        }
+        catch (Exception e) when (Download.Lost(e, stop))
+        {
+            throw new UpdateException($"La descarga se ha parado. Mira la conexión y vuelve a pulsar: seguirá donde estaba. Detalle técnico: {e.Message}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new UpdateException($"No he podido guardar el widget. Vuelve a pulsar y, si sigue igual, mira que haya sitio en el disco. Detalle técnico: {e.Message}");
+        }
+    }
+
+    /// <param name="lost">What to say if GitHub cannot be asked now.</param>
+    private async Task<Update?> Newest(string name, string lost, CancellationToken stop)
+    {
+        try
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/sivvis-coding/sorakami/releases?per_page=30");
             ask.Headers.Add("User-Agent", "SoraKami"); // GitHub does not answer without one
             using var reply = await http.SendAsync(ask, stop).ConfigureAwait(false);
             reply.EnsureSuccessStatusCode();
-            return Newest(await reply.Content.ReadAsStringAsync(stop).ConfigureAwait(false), _current);
+            var releases = JsonSerializer.Deserialize<Release?[]>(await reply.Content.ReadAsStringAsync(stop).ConfigureAwait(false), JsonSerializerOptions.Web) ?? [];
+            return releases.OfType<Release>().Where(r => !r.Draft).Select(r => One(r, name)).OfType<Update>().MaxBy(u => u.Version);
         }
-        catch (Exception e) when (e is JsonException || Download.Lost(e, stop)) { throw new UpdateException("No he podido mirar si hay una versión nueva."); }
+        catch (Exception e) when (e is JsonException || Download.Lost(e, stop)) { throw new UpdateException(lost); }
     }
 
-    internal static Update? Newest(string json, Version current) =>
-        (JsonSerializer.Deserialize<Release?[]>(json, JsonSerializerOptions.Web) ?? []).OfType<Release>().Where(r => !r.Draft).Select(One).OfType<Update>()
-            .Where(u => u.Version > current).MaxBy(u => u.Version);
-
     // Without a hash, or from another place, it is as if there were none.
-    private static Update? One(Release release) =>
-        Tag().Match(release.Tag ?? "") is { Success: true } tag && release.Assets?.FirstOrDefault(a => a?.Name == "SoraKami.exe") is { Size: > 0 and <= Most, Address: { } address } file
+    private static Update? One(Release release, string name) =>
+        Tag().Match(release.Tag ?? "") is { Success: true } tag && release.Assets?.FirstOrDefault(a => a?.Name == name) is { Size: > 0 and <= Most, Address: { } address } file
         && Digest().Match(file.Digest ?? "") is { Success: true } hash && Repositories.Any(r => address == $"https://github.com/sivvis-coding/{r}/releases/download/{release.Tag}/{file.Name}")
             ? new(Version.Parse(tag.Groups[1].Value), new(address), file.Size, hash.Groups[1].Value) : null;
 

@@ -27,6 +27,12 @@ public sealed class DriverGuard(IAmdDriver driver, string undoFile)
     /// <summary>The limit there is now is the one there was before the first of ours.</summary>
     public bool IsUndone(Setting? cap) { lock (_lock) return cap is { } its && SafeFile.Read<Undo>(undoFile)?.Before.Cap is { } before && its.SameEffect(before); }
 
+    /// <summary>What of <paramref name="now"/> is not as it was left from here, but as it was before the first change.</summary>
+    public DriverState PutBack(DriverState now)
+    {
+        lock (_lock) return SafeFile.Read<Undo>(undoFile)?.Before is { } before ? now.Unlike(_left).Where(of => of(now) is { } its && of(before) is { } was && its.SameEffect(was)) : new();
+    }
+
     // Some programs have a limit for each game: with the game in front theirs is the one there is, and when it is not, ours is back. Nobody
     // has chosen it then, so what there was before the first one is still what has to go back. Not so with what is only on or off, where
     // somebody may well have wanted it one way and then the other.

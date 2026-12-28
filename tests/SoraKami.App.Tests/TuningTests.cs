@@ -23,7 +23,7 @@ public class TuningTests
         """);
 
     /// <summary>On its tab, beside a game that has been going for a while.</summary>
-    private static Stage Playing(bool claude = false, double seconds = 210, GameFolder? game = null, bool driver = true, bool auto = false)
+    private static Stage Playing(bool claude = false, double seconds = 225, GameFolder? game = null, bool driver = true, bool auto = false)
     {
         var s = new Stage(game is null ? null : [game]);
         if (!driver) s.Handheld.Driver = null;
