@@ -10,6 +10,7 @@ public sealed partial class CounterModel : ObservableObject
     private readonly GameHub _hub;
     private readonly Func<bool> _covered;
     private double? _fps;
+    private ScreenMode? _screen; // null until it has been measured
     private TimeSpan _told;
 
     /// <summary>What there is while nothing is measured, as in a loading screen.</summary>
@@ -35,18 +36,24 @@ public sealed partial class CounterModel : ObservableObject
     public CounterModel(GameHub hub, Action<Action> onScreen, Func<bool> covered)
     {
         (_hub, _covered) = (hub, covered);
-        hub.Paced += fps =>
+        hub.Paced += (fps, screen) =>
         {
-            if (hub.OverGame.Counter) onScreen(() => { (_fps, _told) = (fps, Clock()); Tell(); });
+            if (hub.OverGame.Counter) onScreen(() => { (_fps, _screen, _told) = (fps, screen, Clock()); Tell(); });
         };
-        hub.ActiveChanged += () => onScreen(() => { _fps = null; Changed?.Invoke(); });
-        hub.OverGameChanged += () => onScreen(() => Changed?.Invoke());
+        hub.ActiveChanged += () => onScreen(Again);
+        hub.OverGameChanged += () => onScreen(() => { if (Looks) Changed?.Invoke(); else Again(); });
+    }
+
+    private void Again()
+    {
+        (_fps, _screen) = (null, null);
+        Changed?.Invoke();
     }
 
     public void Look()
     {
-        // In exclusive full screen it would not be seen, and the game might put itself away.
-        Seen = Looks && !_covered() && _hub.InFront && _hub.Session?.State.Screen != ScreenMode.Exclusive;
+        // In exclusive full screen it would not be seen, and the game might put itself away. So first it is measured.
+        Seen = Looks && !_covered() && _screen is not (null or ScreenMode.Exclusive) && _hub.InFront;
         Tell();
     }
 

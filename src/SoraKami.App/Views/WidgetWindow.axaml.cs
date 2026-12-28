@@ -10,7 +10,7 @@ namespace SoraKami.App.Views;
 public partial class WidgetWindow : PadWindow
 {
     private nint _game;
-    private Action? _next;
+    private Func<bool>? _next;
     private int _times;
 
     // What Windows does with the game, for the tests to do without a real one.
@@ -60,7 +60,8 @@ public partial class WidgetWindow : PadWindow
         _ask = game;
     }
     /// <summary>Runs it when the panel is out of the way, which may be now.</summary>
-    public void Afterwards(Action run) { if (IsVisible) _next = run; else run(); }
+    /// <param name="run">Whether something has come to the front. If not, who was there gets the controls back.</param>
+    public void Afterwards(Func<bool> run) { if (IsVisible) _next = run; else run(); }
 
     private void Come()
     {
@@ -99,7 +100,7 @@ public partial class WidgetWindow : PadWindow
         Hide();
         Model?.Disappear();
         (_next, var next) = (null, _next);
-        if (next is null) GiveBack(_game); else next();
+        if (next?.Invoke() != true) GiveBack(_game);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

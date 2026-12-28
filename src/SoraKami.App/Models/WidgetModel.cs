@@ -21,7 +21,7 @@ public sealed partial class WidgetModel : ObservableObject
     public Place? Place => OnPerformance || OnTrophies ? new(OnTrophies, Game!.Trophies.Selected?.Id) : null;
     public void Go(Place? place)
     {
-        if (!HasGame || place is null) return;
+        if (!HasGame || place is null || _news) return;
         Pick(place.Trophies ? "1" : "0");
         if (place.Trophies) Game!.Trophies.Go(place.Trophy);
     }
@@ -59,8 +59,11 @@ public sealed partial class WidgetModel : ObservableObject
     {
         Shown = true;
         Refresh();
-        if (Assistant.Judge()) Tab = 2;
+        _news = Assistant.Judge();
+        if (_news) Tab = 2;
     }
+    /// <summary>It has come to say whether the last change has helped, which is only said once.</summary>
+    private bool _news;
     public void Disappear() { Shown = false; Game = null; Away(); }
     /// <summary>The game has gone because the panel has come: it is in exclusive full screen, where nothing can be over it.</summary>
     public void PutAway()

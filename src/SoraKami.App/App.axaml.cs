@@ -76,7 +76,7 @@ public sealed class App : Application
                 if (e.CloseReason != WindowCloseReason.WindowClosing) return; // the app is ending, and closes it itself
                 e.Cancel = true;
                 if (Demo) onScreen(() => desktop.Shutdown());
-                else window.Hide();
+                else sizes.ToGame();
             };
             model.Settings.QuitAsked += () => desktop.Shutdown();
             model.Wanted += sizes.OpenLater;

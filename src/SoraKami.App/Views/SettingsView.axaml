@@ -36,9 +36,9 @@
         <Border Classes="card"><StackPanel Spacing="12">
           <TextBlock Classes="title" Text="Al llamarme jugando, salgo" />
           <WrapPanel ItemSpacing="14" LineSpacing="14">
-            <Button Content="Pequeño, a un lado" Classes.chosen="{Binding ComesSmall}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Small}" />
-            <Button Content="Entero" Classes.chosen="{Binding ComesWhole}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Whole}" />
-            <Button Content="Como la última vez" Classes.chosen="{Binding ComesAsLast}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.AsLast}" />
+            <Button Content="Pequeño, a un lado" Classes.chosen="{Binding Comes, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Comes.Small}}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Small}" />
+            <Button Content="Entero" Classes.chosen="{Binding Comes, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Comes.Whole}}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Whole}" />
+            <Button Content="Como la última vez" Classes.chosen="{Binding Comes, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Comes.AsLast}}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.AsLast}" />
           </WrapPanel>
           <TextBlock Classes="note" Text="Para hablarme salgo siempre pequeño. De uno a otro se pasa con «Abrir entero» y «Hacer pequeño»." />
         </StackPanel></Border>

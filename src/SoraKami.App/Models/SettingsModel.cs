@@ -143,15 +143,13 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
         SayStart();
     }
 
-    public bool ComesSmall => hub.OverGame.How == Comes.Small;
-    public bool ComesWhole => hub.OverGame.How == Comes.Whole;
-    public bool ComesAsLast => hub.OverGame.How == Comes.AsLast;
+    public Comes Comes => hub.OverGame.How;
     [RelayCommand] private void Come(Comes how) => Set(hub.OverGame with { How = how });
     private void Set(OverGame how)
     {
         try { (hub.OverGame, Problems) = (how, ""); }
         catch (Exception e) when (Trouble.Expected(e)) { Problems = Trouble.Text(e); }
-        foreach (var what in new[] { nameof(ComesSmall), nameof(ComesWhole), nameof(ComesAsLast), nameof(Counts), nameof(CounterText), nameof(Corner) }) OnPropertyChanged(what);
+        foreach (var what in new[] { nameof(Comes), nameof(Counts), nameof(CounterText), nameof(Corner) }) OnPropertyChanged(what);
     }
 
     public bool Counts => hub.OverGame.Counter;

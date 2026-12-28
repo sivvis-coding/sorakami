@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using SoraKami.App.Models;
 using SoraKami.App.Views;
+using SoraKami.Trophies;
 using SoraKami.Windows;
 
 namespace SoraKami.App.Tests;
@@ -208,6 +209,31 @@ public class CallTests
         Assert.Equal("small", There(s));
     }
 
+    [AvaloniaTheory, InlineData(false), InlineData(true)]
+    public void Without_a_game_a_window_that_was_not_in_front_does_not_come_there(bool minimized)
+    {
+        using var s = Two(playing: false);
+        s.Whole.ShowActivated = false;
+        s.Whole.Show();
+        if (minimized) s.Whole.WindowState = WindowState.Minimized;
+        s.Sizes.Call(CallFor.Talk);
+        Assert.Equal("small", There(s));
+        s.Panel.Leave();
+        Assert.Equal(("whole", false, minimized), (There(s), s.Whole.IsActive, s.Whole.WindowState == WindowState.Minimized));
+        Assert.Single(s.GivenBack); // to whoever was in front
+    }
+
+    [AvaloniaFact]
+    public void A_game_opened_while_the_panel_was_there_is_not_covered_by_the_window()
+    {
+        using var s = Two(playing: false);
+        s.Sizes.Open();
+        s.Sizes.Call(CallFor.Talk);
+        s.StartGame("Full"); // it was still coming
+        s.Panel.Leave();
+        Assert.Equal(("none", (nint)5), (There(s), Assert.Single(s.GivenBack)));
+    }
+
     [AvaloniaTheory, InlineData(Comes.Small), InlineData(Comes.Whole), InlineData(Comes.AsLast)]
     public void Over_a_game_it_comes_in_the_size_that_the_player_wants(Comes how)
     {
@@ -260,6 +286,26 @@ public class CallTests
         Assert.Equal(("small", true), (There(s), s.Widget.OnPerformance));
         s.Sizes.Grow();
         Assert.Equal(("whole", 0), (There(s), ((GameModel)s.InWhole.Screen).Tab));
+    }
+
+    [AvaloniaTheory, InlineData("Missing", TrophyFilter.Missing), InlineData("Done", TrophyFilter.All)]
+    public void The_trophy_waits_for_the_list_and_for_a_filter_that_has_it(string filter, TrophyFilter then)
+    {
+        using var s = new Stage();
+        var page = new TrophiesModel(s.Hub, s.Hub.Games.First(g => g.Profile.Name == "Full"), _ => { });
+        page.PickCommand.Execute(filter);
+        page.Go("C");
+        Assert.Empty(page.Rows);
+        var load = page.Load();
+        s.Until(() => load.IsCompleted);
+        Assert.Equal((then, "C"), (page.Filter, page.Selected?.Id));
+        page.Move(1); // and from then on they are where they want
+        page.CatchUp();
+        page.PickCommand.Execute("Missing");
+        Assert.Equal("A", page.Selected?.Id);
+        page.Go("Nobody has this one");
+        page.Go(null);
+        Assert.Equal("A", page.Selected?.Id);
     }
 
     [AvaloniaFact]

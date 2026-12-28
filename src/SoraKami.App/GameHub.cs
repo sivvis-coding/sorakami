@@ -49,6 +49,9 @@ public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? Ad
         };
     }
 
+    /// <summary>What there was before a change that was agreed on. A limit picked by hand makes it theirs, and the automatic does not.</summary>
+    public static GamePlan? Kept(GamePlan? before, bool sameLimit, bool auto) => sameLimit && before is not null ? before with { Auto = auto } : null;
+
     /// <summary>What is chosen by hand for the other way. Here nothing changes.</summary>
     public SavedGame Elsewhere(Func<PowerChoice, PowerChoice> to)
     {
@@ -59,7 +62,7 @@ public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? Ad
             Apart = true,
             Other = then with
             {
-                Before = same && was.Before is { } before ? before with { Auto = then.Auto } : null, // as in SetPlan
+                Before = Kept(was.Before, same, then.Auto),
                 Mode = same && then.Auto == was.Auto && then.Free == was.Free ? was.Mode : null,
             },
         };
@@ -127,8 +130,8 @@ public sealed class GameHub : IDisposable
     public event Action? GamesChanged;
     /// <summary>New measurements, or something to tell the player. Raised from any thread.</summary>
     public event Action<LiveState>? Live;
-    /// <summary>The FPS of the last second of play, for the counter. Raised from another thread.</summary>
-    public event Action<double>? Paced;
+    /// <summary>The FPS of the last second of play, and how the game has the screen, for the counter. Raised from another thread.</summary>
+    public event Action<double, ScreenMode>? Paced;
     /// <summary>What is agreed on for the game with this id is another thing now, whoever has changed it. The app and the widget may both be showing it. Raised from any thread.</summary>
     public event Action<string>? PlanChanged;
     public event Action<Notice>? Message;
@@ -361,7 +364,7 @@ public sealed class GameHub : IDisposable
             var then = saved with
             {
                 Plan = plan,
-                Before = plan.Target == saved.Plan.Target && saved.Before is { } before ? before with { Auto = plan.Auto } : null, // the automatic does not make it theirs
+                Before = SavedGame.Kept(saved.Before, plan.Target == saved.Plan.Target, plan.Auto),
                 Trial = plan == saved.Plan ? saved.Trial : null, // with something else changed nobody could tell what has helped
                 Mode = plan with { Saving = saved.Plan.Saving } == saved.Plan ? saved.Mode : null,
                 Own = saved.Own?.Moved(null, saved.Plan, plan),
@@ -777,7 +780,7 @@ public sealed class GameHub : IDisposable
         }
         void Measured(Frame frame)
         {
-            if (meter.Add(frame) is { } fps) Paced?.Invoke(fps);
+            if (meter.Add(frame) is { } fps) Paced?.Invoke(fps, frame.Screen);
             if (Volatile.Read(ref _notMeasuring) is not null) NoLonger(ref _notMeasuring);
             session.Add(frame);
         }

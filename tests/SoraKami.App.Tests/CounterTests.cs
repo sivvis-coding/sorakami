@@ -32,16 +32,22 @@ public sealed class CounterTests : IDisposable
         foreach (var frame in _s.Handheld.Play(seconds)) _s.Handheld.Draw(frame);
     }
 
+    private void Measure() { Play(1.1, 60); _window.Look(); }
+
     [AvaloniaFact]
     public void Nobody_sees_it_until_they_ask_for_it_and_only_with_a_game_open()
     {
         _s.StartGame("Full");
         Assert.False(_model.Looks || _window.IsVisible);
         On();
-        Assert.True(_model.Looks && _window.IsVisible);
+        Assert.Equal((true, false), (_model.Looks, _window.IsVisible)); // nobody knows yet whether the game would stand it
+        Measure();
+        Assert.True(_window.IsVisible);
         _s.CloseGame();
         Assert.False(_model.Looks || _window.IsVisible);
         _s.StartGame("Full");
+        Assert.False(_window.IsVisible); // it may be another one now
+        Measure();
         Assert.True(_window.IsVisible);
         _s.Hub.OverGame = _s.Hub.OverGame with { Counter = false };
         Assert.False(_model.Looks || _window.IsVisible);
@@ -53,6 +59,7 @@ public sealed class CounterTests : IDisposable
         On();
         _s.StartGame("Full");
         void Seen(bool seen) { _window.Look(); Assert.Equal(seen, _window.IsVisible); }
+        Measure();
         Seen(true);
         _s.Handheld.Running.Add(new(99, "/browser.exe", 1, true, true));
         Seen(false);
@@ -66,7 +73,12 @@ public sealed class CounterTests : IDisposable
         _game = new(0, 0, 1000, 700);
         Seen(true);
         _s.Handheld.Screen = ScreenMode.Exclusive;
-        Play(6, 60);
+        Measure();
+        Seen(false);
+        _s.CloseGame();
+        _s.StartGame("Full"); // and it never comes over it, not even at first
+        Seen(false);
+        Measure();
         Seen(false);
     }
 
@@ -92,7 +104,8 @@ public sealed class CounterTests : IDisposable
 
     private void Shot(string name)
     {
-        _s.To(_s.Window!);
+        _window.Look();
+        Assert.True(_window.IsVisible);
         if (Environment.GetEnvironmentVariable("SORAKAMI_SHOTS") is { Length: > 0 } folder) Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(_window)!.Save(Path.Combine(folder, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     }
 
@@ -103,6 +116,7 @@ public sealed class CounterTests : IDisposable
         _game = new(100, 50, 800, 500);
         On(corner);
         _s.StartGame("Full");
+        Measure();
         Assert.Equal(new PixelPoint(x, y), _window.Position);
         Assert.True(_game.Value.Contains(new PixelRect(_window.Position, new PixelSize((int)_window.Width, (int)_window.Height))));
     }
@@ -112,6 +126,7 @@ public sealed class CounterTests : IDisposable
     {
         On();
         _s.StartGame("Full");
+        Measure();
         Assert.True(_window.IsVisible);
         Assert.False(_window.IsActive || _window.ShowActivated || _window.Focusable || _window.IsHitTestVisible || _window.ShowInTaskbar);
         Assert.True(_window.Topmost);

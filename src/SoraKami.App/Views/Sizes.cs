@@ -92,18 +92,29 @@ public sealed class Sizes
 
     private void Small(Action come)
     {
+        bool there = _whole.IsActive;
         come();
         if (!_small.IsVisible || !_whole.IsVisible) return;
         _whole.Hide(); // the panel is already in front, so nothing else comes out in between
-        if (!Playing) _small.Afterwards(Show); // back to where they were
+        if (Playing) return;
+        _small.Afterwards(() => // as it was, unless a game has been opened meanwhile
+        {
+            if (Playing) { _small.GiveBack(Game()); return true; }
+            if (there) return Show();
+            (_whole.ShowActivated, var takes) = (false, _whole.ShowActivated); // it was behind something, or put away
+            _whole.Show();
+            _whole.ShowActivated = takes;
+            return false;
+        });
     }
 
-    private void Show()
+    private bool Show()
     {
         _whole.Show();
         if (_whole.WindowState == WindowState.Minimized) _whole.WindowState = WindowState.Normal;
         _whole.Activate();
         if (OperatingSystem.IsWindows() && _whole.TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
+        return true;
     }
 
     private void Used(bool whole)

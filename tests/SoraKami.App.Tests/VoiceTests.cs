@@ -283,7 +283,7 @@ public class VoiceTests
         s.ShowWidget();
         var widget = (WidgetWindow)s.Window!;
         int came = 0;
-        main.Wanted += () => widget.Afterwards(() => { came++; Assert.False(widget.IsVisible); });
+        main.Wanted += () => widget.Afterwards(() => { came++; Assert.False(widget.IsVisible); return true; });
         s.Handheld.Voice.Speed = 5;
         s.Press(Pad.Y);
         s.Until(() => s.Voice.Level > .3);
