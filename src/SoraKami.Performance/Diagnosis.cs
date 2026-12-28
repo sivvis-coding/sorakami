@@ -19,6 +19,11 @@ public static class Diagnosis
                         && s.Conditions.Watts is null == today.Conditions.Watts is null)
             .OrderByDescending(s => s.Stats.CapableFps)
             .ToArray();
+        // With other graphics it is as if it were another game, whatever else may have changed.
+        bool others = good.Any(s => s.Conditions.Graphics is not null && !SameGraphics(s.Conditions, today.Conditions));
+        good = [.. good.Where(s => SameGraphics(s.Conditions, today.Conditions))];
+        if (good.Length == 0 && others && today.Conditions.Graphics is not null)
+            return new($"Va a {today.Stats.AvgFps:0} FPS. {WhatLimits(today.Stats, today.ChosenFps)} Han cambiado los gráficos{In(today.Conditions.Mode)}, así que no lo comparo con las partidas de antes.", []);
         if (good.Length == 0)
             return new($"Va a {today.Stats.AvgFps:0} FPS. {WhatLimits(today.Stats, today.ChosenFps)} Con otra partida podré comparar.", []);
 
@@ -57,6 +62,11 @@ public static class Diagnosis
 
     // What nobody could read may be the same.
     private static bool Another(string? a, string? b) => a != b && a is not (null or "?") && b is not (null or "?");
+
+    private static string In(PlayMode? mode) => mode switch { PlayMode.Performance => ", ahora en Rendimiento", PlayMode.Quality => ", ahora en Calidad", _ => "" };
+
+    private static bool SameGraphics(Conditions a, Conditions b) => a.Graphics is null || b.Graphics is null ? a.Graphics is null && b.Graphics is null
+        : a.Graphics.Count == b.Graphics.Count && a.Graphics.All(o => b.Graphics.GetValueOrDefault(o.Key) == o.Value);
 
     private static bool SameFrameGeneration(Conditions a, Conditions b) =>
         (a.Driver.Afmf?.On ?? false) == (b.Driver.Afmf?.On ?? false)

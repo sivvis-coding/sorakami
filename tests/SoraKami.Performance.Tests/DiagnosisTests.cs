@@ -1,3 +1,4 @@
+using SoraKami.Games;
 using SoraKami.Performance;
 
 namespace SoraKami.Performance.Tests;
@@ -79,5 +80,23 @@ public class DiagnosisTests : InFolder
         log.Add(GoodDays[1]);
         Assert.Equal([50, 52], log.Read("Nioh 3").Select(s => s.Stats.CapableFps));
         Assert.Empty(log.Read("otro"));
+    }
+
+    /// <summary>After going over to Calidad it blamed that the console had been asleep.</summary>
+    [Fact]
+    public void With_other_graphics_nothing_else_is_blamed()
+    {
+        Conditions In(PlayMode mode, string shadows) => Good with { SleptSinceBoot = mode == PlayMode.Quality, Mode = mode, Graphics = new Dictionary<Option, string> { [Option.Shadows] = shadows } };
+        var before = Enumerable.Range(1, 3).Select(d => Play(d, 60, In(PlayMode.Performance, "Low"))).ToArray();
+        var first = Diagnosis.Explain(Play(9, 30, In(PlayMode.Quality, "High")), before);
+        Assert.Contains("Han cambiado los gráficos, ahora en Calidad", first.Summary);
+        Assert.DoesNotContain("suspendida", first.Summary);
+
+        Session[] log = [Play(4, 31, In(PlayMode.Quality, "High")), .. before];
+        Assert.StartsWith("Va como siempre", Diagnosis.Explain(Play(9, 30, In(PlayMode.Quality, "High")), log).Summary);
+        Assert.Contains("suspendida", Diagnosis.Explain(Play(9, 30, In(PlayMode.Performance, "Low") with { SleptSinceBoot = true }), log).Summary); // the same ones: now it may be that
+
+        var unknown = Diagnosis.Explain(Play(9, 30, In(PlayMode.Quality, "High")), GoodDays); // from before anybody wrote them down
+        Assert.Contains("Con otra partida podré comparar", unknown.Summary);
     }
 }

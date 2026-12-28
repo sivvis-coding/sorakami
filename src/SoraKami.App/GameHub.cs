@@ -754,7 +754,12 @@ public sealed class GameHub : IDisposable
         }
         catch (Exception e) when (Trouble.Expected(e)) { Tell(Trouble.Text(e)); } // no reason to leave the game without its limit
         (_running, _looks) = (running, 0);
-        var session = new GameSession(id, Saved(id).Plan, Handheld.Driver, Log, () => Handheld.Now(mods, running.Game.Build) with { ModsByHand = byHand }, Handheld.RefreshHz(),
+        // They were left as they had to be before it opened.
+        var mode = Saved(id) is { Later: null, Restore: false } saved ? saved.Mode : null;
+        IReadOnlyDictionary<Option, string>? graphics = null;
+        try { if (SettingsOf(running.Game) is { } settings) graphics = Conditions.Heavy(settings.Read()); }
+        catch (Exception e) when (Trouble.Expected(e)) { } // it is only compared with those of which nobody knows either
+        var session = new GameSession(id, Saved(id).Plan, Handheld.Driver, Log, () => Handheld.Now(mods, running.Game.Build) with { ModsByHand = byHand, Mode = mode, Graphics = graphics }, Handheld.RefreshHz(),
             Handheld.Power, Saved(id).Enough is { } enough ? (enough.Fps, enough.Watts) : null);
         bool ours = true;
         session.Changed += s =>
