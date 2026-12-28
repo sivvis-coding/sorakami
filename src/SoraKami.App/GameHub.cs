@@ -180,12 +180,17 @@ public sealed class GameHub : IDisposable
     public bool IsInstalled(KnownGame game) => game.Folder is not null || Saved(game.Profile.Id).ExePath is { } seen && File.Exists(seen);
 
     /// <summary>Opens it. That it is open is seen later, as when the player does it.</summary>
-    /// <exception cref="PlayerException">It cannot be found any more.</exception>
+    /// <exception cref="PlayerException">It cannot be found any more, or it is not all here yet.</exception>
     public void Play(KnownGame game)
     {
         // What a game may take to be seen: pressing again meanwhile would open two.
         if (_opening is var (id, since) && id == game.Profile.Id && Environment.TickCount64 - since < 15_000) return;
-        if (game is { Folder: not null, Profile.SteamAppId: { } app }) Handheld.PlayOnSteam(app);
+        if (game is { Folder: not null, Profile.SteamAppId: { } app })
+        {
+            // Asked now, because it may have finished since the list was made.
+            if (Handheld.SteamGames().Any(g => g.AppId == app && g.Downloading)) throw new PlayerException($"Steam todavía está descargando {game.Profile.Name}. Cuando acabe, vuelve a pulsar.");
+            Handheld.PlayOnSteam(app);
+        }
         else if (Saved(game.Profile.Id).ExePath is { } seen && File.Exists(seen)) Handheld.Play(seen);
         else throw new PlayerException($"No encuentro {game.Profile.Name}. Ábrelo una vez como siempre y ya sabré dónde está.");
         _opening = (game.Profile.Id, Environment.TickCount64);
@@ -634,7 +639,7 @@ public sealed class GameHub : IDisposable
         var before = Games;
         try { Reload(); }
         catch (Exception e) when (Trouble.Expected(e)) { return; } // Steam may be writing its files
-        if (!Games.Select(g => (g.Profile.Id, g.Folder)).SequenceEqual(before.Select(g => (g.Profile.Id, g.Folder)))) GamesChanged?.Invoke();
+        if (!Games.Select(g => (g.Profile.Id, g.Folder, g.Downloading)).SequenceEqual(before.Select(g => (g.Profile.Id, g.Folder, g.Downloading)))) GamesChanged?.Invoke();
     }
 
     private void Begin(RunningGame running)

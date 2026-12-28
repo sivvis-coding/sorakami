@@ -13,7 +13,7 @@ public sealed class GameTile(KnownGame game, bool open, Pictures pictures)
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "";
     /// <summary>Not looked for until the tile is on the screen. Null for games that have none: then the initial stays.</summary>
     public Task<Bitmap?> Picture => field ??= pictures.Of(game);
-    public string State => Game.Profile.Tailored ? "Con ficha propia" : "";
+    public string State => Game.Downloading ? "Descargándose" : Game.Profile.Tailored ? "Con ficha propia" : "";
 }
 
 public sealed partial class LibraryModel(GameHub hub, Pictures pictures, Action<KnownGame> open, Action quit, Action<Action> onScreen) : ObservableObject

@@ -6,12 +6,12 @@ namespace SoraKami.Windows.Tests;
 
 public class SteamLibraryTests : InFolder
 {
-    private void Game(string library, int id, string name, string dir, bool installed = true)
+    private void Game(string library, int id, string name, string dir, bool installed = true, int? state = null)
     {
         Directory.CreateDirectory(Path.Combine(library, "steamapps"));
         if (installed) Directory.CreateDirectory(Path.Combine(library, "steamapps", "common", dir));
         File.WriteAllText(Path.Combine(library, "steamapps", $"appmanifest_{id}.acf"),
-            $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"installdir\"\t\t\"{dir}\"\n\t\"buildid\"\t\t\"77\"\n\t\"UserConfig\"\n\t{{\n\t\t\"name\"\t\t\"other\"\n\t}}\n}}\n");
+            $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"installdir\"\t\t\"{dir}\"\n\t\"buildid\"\t\t\"77\"\n{(state is null ? "" : $"\t\"StateFlags\"\t\t\"{state}\"\n")}\t\"UserConfig\"\n\t{{\n\t\t\"name\"\t\t\"other\"\n\t}}\n}}\n");
     }
 
     [Fact]
@@ -37,6 +37,18 @@ public class SteamLibraryTests : InFolder
         var games = SteamLibrary.Installed(steam);
         Assert.Equal(["Dos \"II\"", "Uno"], games.Select(g => g.Name));
         Assert.Equal("77", games[1].Build);
+    }
+
+    [Theory]
+    [InlineData(null, false)] // nobody knows
+    [InlineData(4, false)]
+    [InlineData(4 + 2, false)] // an update waits
+    [InlineData(4 + 2 + 1024, false)]
+    [InlineData(2 + 1024, true)] // as one was seen on the handheld, half way
+    public void Knows_when_Steam_has_not_finished_with_a_game(int? state, bool downloading)
+    {
+        Game(_root, 10, "Uno", "Uno", state: state);
+        Assert.Equal(downloading, Assert.Single(SteamLibrary.Installed(_root)).Downloading);
     }
 
     [Fact]
