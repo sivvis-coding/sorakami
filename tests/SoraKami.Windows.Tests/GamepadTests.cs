@@ -110,3 +110,29 @@ public class SummonTests
     [InlineData(0, 'O', Call.Ctrl | Call.Alt | Call.Shift, true)]
     public void They_are_told_apart(int buttons, int key, int with, bool clash) => Assert.Equal(clash, Calls.Default.With(CallFor.Talk, new((ushort)buttons, key, with)).Clash);
 }
+
+public class RawPadTests
+{
+    [Theory]
+    [InlineData(new ushort[] { 5 }, 0, 0x8000, Call.LB)] // 0x10 in the report of the ROG Xbox Ally X
+    [InlineData(new ushort[] { 5, 8 }, 0, 0x8000, Call.LB | Call.Menu)] // 0x90
+    [InlineData(new ushort[] { 7, 8 }, 0, 0x8000, Call.View | Call.Menu)]
+    [InlineData(new ushort[] { 1, 2, 3, 4, 6, 9, 10 }, 0, 0x8000, 0xF2C0)]
+    [InlineData(new ushort[] { 0, 11, 40 }, 9, 0x8000, 0)] // those that XInput does not have
+    [InlineData(new ushort[] { }, 1, 0x8000, 0x0001)]
+    [InlineData(new ushort[] { }, 6, 0x8000, 0x0006)]
+    [InlineData(new ushort[] { 8 }, 0, 0xFF80, Call.Menu | Call.LT)]
+    [InlineData(new ushort[] { 8 }, 0, 0x0080, Call.Menu | Call.RT)]
+    [InlineData(new ushort[] { }, 0, 0x9000, 0)] // hardly touched
+    public void The_buttons_are_the_ones_of_XInput(ushort[] buttons, int hat, int z, int expected) => Assert.Equal(expected, RawPad.As(buttons, hat, z));
+
+    /// <summary>Here there may be no gamepad, but Windows has to take the window and the request.</summary>
+    [Fact]
+    public void Windows_lets_it_listen()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var raw = new RawPad();
+        Assert.True(raw.Listens);
+        raw.Held();
+    }
+}

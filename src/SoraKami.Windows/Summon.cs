@@ -36,12 +36,13 @@ public sealed unsafe partial class Summon(Func<Calls> with) : IDisposable
         // If another program has the keys already, the rest still works.
         bool keys = Register(Always, Call.Always);
         var pad = new Gamepad();
+        using var raw = new RawPad();
         var on = new (Call? Call, bool Ours, long Tried)[Both.Length]; // whose key has been asked for
         bool learning = false, pressing = false;
         int? resting = null; // the key just chosen, or 0: nothing calls until it has been let go
         while (!_stop.IsCancellationRequested)
         {
-            var (calls, held, now) = (with(), pad.Buttons(), Environment.TickCount64);
+            var (calls, held, now) = (with(), (ushort)(pad.Buttons() | raw.Held()), Environment.TickCount64);
             if (held != 0 && !pressing) Heard?.Invoke();
             pressing = held != 0;
             foreach (var what in Both)

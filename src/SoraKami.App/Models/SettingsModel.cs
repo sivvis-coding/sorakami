@@ -247,16 +247,16 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
     /// </summary>
     [ObservableProperty] public partial string HeardText { get; private set; } = "";
     private (DateTime When, bool Front)? _came;
-    /// <summary>Some button of the gamepad has arrived while something else was in front. Read from another thread.</summary>
-    public bool HearsOutside { get => _hears; set { _hears = value; SayHeard(); } }
+    /// <summary>In Xbox mode some button of the gamepad has arrived while something else was in front. On the desktop they always do, and it says nothing. Read from another thread.</summary>
+    public bool HearsOutside { get => _hears; set { _hears = value && hub.Handheld.InXboxMode; SayHeard(); } }
     private volatile bool _hears;
     /// <param name="front">It is where the player sees it, and has the controls.</param>
     public void Came(DateTime when, bool front) { _came = (when, front); SayHeard(); }
     private void SayHeard()
     {
-        if (!hub.Handheld.InXboxMode) return;
         HeardText = _came switch
         {
+            _ when !hub.Handheld.InXboxMode => "",
             { Front: true } it => $"Me has llamado a las {it.When:HH:mm} y he venido.",
             { } it => $"Me has llamado a las {it.When:HH:mm}, pero Windows no me ha dejado ponerme delante.",
             _ when HearsOutside => $"Los botones del mando me llegan, pero aún no me has llamado con {CallNames.Of(hub.Calls.Open)}.",
