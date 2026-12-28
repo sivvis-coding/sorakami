@@ -11,10 +11,11 @@ internal static class PowerShell
     /// <returns>False if the player says no, or it fails.</returns>
     public static async Task<bool> Run(string command, bool asAdministrator)
     {
+        // At the first thing that fails it ends: by itself it would go on with the next one, whatever that is.
         // Only Windows' own modules: one in the player's documents would run as administrator.
         var start = new ProcessStartInfo(
             Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-            $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"$env:PSModulePath = $PSHOME + '\\Modules'; {command}\"")
+            $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"$ErrorActionPreference = 'Stop'; $env:PSModulePath = $PSHOME + '\\Modules'; {command}\"")
             { UseShellExecute = asAdministrator, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
         if (asAdministrator) start.Verb = "runas";
         try

@@ -46,6 +46,43 @@ public sealed class GameBarWidgetTests
         Assert.NotEmpty(GameBarWidget.Of("Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy")); // the menu of Start needs it
     }
 
+    /// <summary>All of the order but the last step, which here only writes down what would be installed.</summary>
+    [Fact]
+    public async Task What_is_not_the_one_that_was_downloaded_is_not_installed()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("sorakami-widget").FullName;
+        try
+        {
+            string package = Path.Combine(root, "ñ's.msix"), safe = Directory.CreateDirectory(Path.Combine(root, "safe")).FullName, put = Path.Combine(root, "put");
+            File.WriteAllText(package, "good");
+            var order = GameBarWidget.Order(package, Convert.ToHexString(SHA256.HashData("good"u8)));
+            var pretend = order.Replace(GameBarWidget.Safe, $"'{safe}'").Replace(GameBarWidget.Add, $"[IO.File]::Copy($mine, '{put}')");
+            Assert.DoesNotContain("Add-AppxPackage", pretend);
+            async Task<(bool, bool)> Try()
+            {
+                var done = await PowerShell.Run(pretend, asAdministrator: false);
+                Assert.Empty(Directory.GetFiles(safe)); // nothing is left there
+                return (done, File.Exists(put));
+            }
+            Assert.Equal((true, true), await Try());
+            Assert.Equal("good", File.ReadAllText(put));
+            File.Delete(put);
+
+            File.WriteAllText(package, "evil");
+            Assert.Equal((false, false), await Try());
+            using (File.Open(package, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) Assert.Equal((false, false), await Try()); // nobody can look at it
+            using (var part = File.Open(package, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                part.Lock(0, 1);
+                Assert.Equal((false, false), await Try());
+            }
+            File.Delete(package);
+            Assert.Equal((false, false), await Try());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     /// <summary>Only on the machines of GitHub, where the widget is built (widget.yml): it installs it, over the one that is open.</summary>
     [Fact]
     public async Task Installs_it()

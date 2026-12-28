@@ -35,13 +35,16 @@ public static unsafe partial class GameBarWidget
 
     /// <summary>
     /// The path may have the name of the player in it, so it goes in letters that mean nothing there. And any program of theirs could change
-    /// the file while they are asked, so it is looked at again once nobody can.
+    /// the file, or the folder, while they are asked. So what is looked at and installed is a copy, where only an administrator can write.
     /// </summary>
     internal static string Order(string package, string sha256) =>
         $"$path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{Convert.ToBase64String(Encoding.UTF8.GetBytes(package))}')); "
-        + "$held = [IO.File]::Open($path, 'Open', 'Read', 'Read'); "
-        + $"if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($held)).Replace('-', '') -ne '{Convert.ToHexString(Convert.FromHexString(sha256))}') {{ exit 2 }}; "
-        + "Add-AppxPackage -Path $path -AllowUnsigned -ForceTargetApplicationShutdown -ErrorAction Stop"; // Game Bar may have the one before open
+        + $"$mine = [IO.Path]::Combine({Safe}, [guid]::NewGuid().ToString() + '.msix'); "
+        + "try { [IO.File]::Copy($path, $mine); "
+        + $"if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($mine))).Replace('-', '') -ne '{Convert.ToHexString(Convert.FromHexString(sha256))}') {{ exit 2 }}; "
+        + $"{Add} }} finally {{ [IO.File]::Delete($mine) }}";
+    internal const string Safe = "[Environment]::GetFolderPath('ProgramFiles')"; // not from the environment, which is of the player
+    internal const string Add = "Add-AppxPackage -Path $mine -AllowUnsigned -ForceTargetApplicationShutdown"; // Game Bar may have the one before open
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int GetPackagesByPackageFamily(string family, ref uint count, nint* names, ref uint length, char* letters);
