@@ -56,6 +56,32 @@ public class TargetKeeperTests
         Assert.InRange(moves, 2, 14); // before it was twice each time: 30
     }
 
+    /// <summary>At 40 it looks as if it could go at 75, and at 60 it goes at 48.</summary>
+    [Fact]
+    public void Room_that_is_never_real_is_tried_less_and_less()
+    {
+        var k = new TargetKeeper(60);
+        int[] moves = new int[3];
+        for (int i = 0; i < 12 * 180; i++) // three hours
+            if (k.Observe(k.Cap == 60 ? Going(48, 48) : Going(40, 75)).Action != KeeperAction.None) moves[i / (12 * 60)]++;
+        Assert.InRange(moves[0], 3, 20); // it was 34
+        Assert.InRange(moves[2], 1, 8); // up and down every quarter of an hour, no more
+    }
+
+    [Fact]
+    public void After_a_rough_while_a_heavy_moment_does_not_keep_it_down()
+    {
+        var k = new TargetKeeper(60);
+        for (int i = 0; i < 12 * 10; i++) k.Observe(k.Cap == 60 ? Going(48, 48) : Going(40, 75));
+        int below = 0;
+        for (int i = 0; i < 12 * 60; i++) // an hour with plenty of room but for five seconds every two minutes
+        {
+            k.Observe(i % 24 == 0 ? Going(Math.Min(k.Cap!.Value, 45), 45) : Going(k.Cap!.Value, 80));
+            if (k.Cap < 60) below++;
+        }
+        Assert.InRange(below, 0, 12 * 25);
+    }
+
     [Fact]
     public void One_bad_moment_changes_nothing()
     {

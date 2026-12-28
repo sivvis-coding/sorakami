@@ -48,6 +48,7 @@ public class ScreenTests
         s.Game.Performance.FeelCommand.Execute("Blurry");
         s.Game.Tab = tab;
         s.Settle();
+        if (tab == 2) s.Until(() => s.Game.Trophies.Rows.Count == 3); // the list comes from another thread
 
         WalkEverywhere(s, () => { if (tab == 2) s.Game.Trophies.Selected = s.Game.Trophies.Rows[0]; }); // moving along the list changes the other half
     }
@@ -1120,10 +1121,10 @@ public class ScreenTests
     {
         using var s = new Stage { Online = false }.Show();
         s.Press(Pad.A, Pad.LB);
-        Assert.Contains("Steam no responde", s.Game.Trophies.Nothing);
+        s.Until(() => s.Game.Trophies.Nothing.Contains("Steam no responde"));
         s.Online = true;
         s.Press(Pad.LB, Pad.RB);
-        Assert.Equal("0 de 3", s.Game.Trophies.Score);
+        s.Until(() => s.Game.Trophies.Score == "0 de 3");
         s.Online = false;
         s.Press(Pad.B, Pad.B, Pad.A, Pad.LB);
         Assert.Equal("0 de 3", s.Game.Trophies.Score);
@@ -1177,6 +1178,7 @@ public class ScreenTests
         AllInside(s, "FPS");
         s.Press(Pad.RB);
         Assert.True(s.Widget.OnTrophies);
+        s.Until(() => s.Widget.Game!.Trophies.Rows.Count == 3);
         s.Shot("9-widget-trophies");
         WalkEverywhere(s, () => s.Widget.Game!.Trophies.Selected = s.Widget.Game.Trophies.Rows[1]); // the one with a counter
         AllInside(s, "Trofeos");
@@ -1204,6 +1206,7 @@ public class ScreenTests
         Assert.Equal(new Performance.Setting(true, 120), s.Handheld.Amd.State.Cap);
         s.Press(Pad.RB);
         var t = s.Widget.Game!.Trophies;
+        s.Until(() => t.Rows.Count == 3);
         Assert.Equal("Primer jefe", t.Title);
         s.Widget.NextCommand.Execute(null);
         Assert.Equal("Coleccionista", t.Title);
@@ -1224,10 +1227,11 @@ public class ScreenTests
         s.Show();
         s.StartGame("Full");
         s.Game.Tab = 2;
-        s.Settle();
+        s.Until(() => s.Game.Trophies.Rows.Count == 3); // the list comes from another thread
         var app = s.Game.Trophies;
         s.ShowWidget();
         s.Press(Pad.RB);
+        s.Until(() => s.Widget.Game!.Trophies.Rows.Count == 3);
         s.Widget.Game!.Trophies.ToggleDoneCommand.Execute(null); // Primer jefe
         s.Settle();
         Assert.Equal("1 de 3", app.Score);

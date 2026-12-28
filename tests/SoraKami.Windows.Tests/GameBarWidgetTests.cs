@@ -69,6 +69,8 @@ public sealed class GameBarWidgetTests
             Assert.Equal((0, true), await Try());
             Assert.Equal("good", File.ReadAllText(put));
             File.Delete(put);
+            order = order.Replace("[IO.File]::Delete($mine)", "throw 'busy'"); // an antivirus may be holding it
+            Assert.Equal(0, await PowerShell.Code(order.Replace(GameBarWidget.Safe, $"'{root}'").Replace(GameBarWidget.Add, "$null = 1"), asAdministrator: false));
 
             File.WriteAllText(package, "evil");
             Assert.Equal((GameBarWidget.Changed, false), await Try());
