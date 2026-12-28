@@ -30,6 +30,33 @@ public class HubTests
 
     private static void Play(Stage s, double seconds) { foreach (var f in s.Handheld.Play(seconds)) s.Hub.Session!.Add(f); }
 
+    [AvaloniaFact]
+    public void Playing_in_another_mode_is_not_compared_with_before()
+    {
+        using var s = new Stage();
+        void In(PlayMode mode)
+        {
+            var now = s.Hub.SituationOf(Full(s.Hub), Assert.Fail);
+            s.Hub.Carry(Full(s.Hub), Proposal.For(mode, now, 120, s.Hub.Own(Full(s.Hub), now)), now, mode);
+            s.Hub.Tick(); // the graphics are written at the next look
+        }
+        string After(double fps)
+        {
+            s.StartGame("Full");
+            s.Handheld.Capable = fps;
+            Play(s, 400);
+            Close(s);
+            var log = s.Hub.Log.Read("full");
+            return Diagnosis.Explain(log[^1], log).Summary;
+        }
+        In(PlayMode.Performance);
+        Assert.Contains("Con otra partida podré comparar", After(50));
+        Assert.StartsWith("Va como siempre", After(50));
+        In(PlayMode.Quality);
+        Assert.Contains("Han cambiado los gráficos, ahora en Calidad", After(35));
+        Assert.StartsWith("Va como siempre", After(35));
+    }
+
     /// <summary>The first look sees that the game has gone, and the next one does what was waiting for it.</summary>
     private static void Close(Stage s) { s.CloseGame(); s.Hub.Tick(); }
 

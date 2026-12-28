@@ -92,7 +92,10 @@ public class DiagnosisTests : InFolder
         Assert.Contains("Han cambiado los gráficos, ahora en Calidad", first.Summary);
         Assert.DoesNotContain("suspendida", first.Summary);
 
-        Session[] log = [Play(4, 31, In(PlayMode.Quality, "High")), .. before];
+        var file = new SessionLog(Path.Combine(_root, "graphics.jsonl"));
+        foreach (var s in before.Append(Play(4, 31, In(PlayMode.Quality, "High")))) file.Add(s);
+        var log = file.Read("Nioh 3"); // as they are when they come back from the disk
+        Assert.Equal(4, log.Count);
         Assert.StartsWith("Va como siempre", Diagnosis.Explain(Play(9, 30, In(PlayMode.Quality, "High")), log).Summary);
         Assert.Contains("suspendida", Diagnosis.Explain(Play(9, 30, In(PlayMode.Performance, "Low") with { SleptSinceBoot = true }), log).Summary); // the same ones: now it may be that
 

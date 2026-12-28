@@ -170,7 +170,6 @@ public sealed class GameSession
             bool back = Paused;
             _quiet = 0;
             if (back) Tell(FrameStats.Empty); // it measures again
-            if (_away) return;
             if (_windows.Add(frame) is not { } window) return;
             var stats = FrameStats.From(window, _keeper.Cap);
             _screen = window.GroupBy(f => f.Screen).MaxBy(g => g.Count())!.Key;
@@ -289,7 +288,6 @@ public sealed class GameSession
         lock (_lock)
         {
             if (_ended) return;
-            _away = true;
             _windows.Clear();
             Coming();
             if (panel) { Return(); return; }
@@ -310,12 +308,10 @@ public sealed class GameSession
             if (_ended) return;
             if (_covered && !covered) _windows.Clear(); // part of it was with the panel
             _covered = covered;
-            _away = false;
             Return();
         }
     }
     private bool _covered;
-    private bool _away; // in Xbox mode a hidden game goes on for a while, and without its limit
 
     /// <summary>The panel has just come, and nobody will look until later.</summary>
     public void Cover() { lock (_lock) _covered = true; }

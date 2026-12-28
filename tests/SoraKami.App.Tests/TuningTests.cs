@@ -401,7 +401,6 @@ public class TuningTests
         s.Toggle();
         s.Handheld.Capable = fps;
         s.Hub.Session!.Away();
-        s.Hub.Session!.Here();
         Play(s, 300);
         s.Toggle();
         Assert.Equal((true, "Lo que he cambiado: Escalador del driver (RSR): no → sí"), (s.Widget.OnAssistant, Listed(s)));
