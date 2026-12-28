@@ -110,7 +110,7 @@ public class ScreenTests
         s.StartGame("Full");
         Assert.Equal("Full", s.Game.Name);
         Assert.Equal("Midiendo…", s.Game.Performance.Headline);
-        foreach (var f in s.Handheld.Play(22)) s.Hub.Session!.Add(f);
+        foreach (var f in s.Handheld.Play(37)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal("Ajustado a 40", s.Game.Performance.Headline);
         Assert.Equal("límite 40", s.Game.Performance.CapText);
@@ -1167,7 +1167,7 @@ public class ScreenTests
         s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
         s.StartGame("Full");
         s.ShowWidget();
-        foreach (var f in s.Handheld.Play(28)) s.Hub.Session!.Add(f);
+        foreach (var f in s.Handheld.Play(43)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal("Ajustado a 40", s.Widget.Game!.Performance.Headline);
         s.Widget.Game.Performance.FeelCommand.Execute("Blurry");
@@ -1392,6 +1392,22 @@ public class ScreenTests
     }
 
     /// <summary>With the panel over it, a game that had the screen for itself goes on in a window and without its limit. It is because of us.</summary>
+    [AvaloniaFact]
+    public void With_the_panel_over_a_window_nobody_says_that_it_ignores_the_limit()
+    {
+        using var s = new Stage();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(40));
+        s.StartGame("Full");
+        void Plays(int looks) { for (int i = 0; i < looks; i++) { s.Hub.Tick(); foreach (var f in s.Handheld.Play(2)) s.Hub.Session!.Add(f); } }
+        (s.Handheld.Deaf, s.Handheld.Capable, s.Handheld.Screen) = (true, 115, ScreenMode.Window);
+        s.Hub.PanelOpen = true;
+        Plays(15);
+        Assert.Equal((false, false), (s.Hub.Session!.State.Ignored, s.Hub.Session.Escapes));
+        s.Hub.PanelOpen = false;
+        Plays(15);
+        Assert.Equal((true, true), (s.Hub.Session.State.Ignored, s.Hub.Session.Escapes));
+    }
+
     [AvaloniaFact]
     public void With_the_panel_over_it_nobody_judges_the_limit()
     {

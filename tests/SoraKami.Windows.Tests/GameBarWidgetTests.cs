@@ -1,3 +1,4 @@
+using SoraKami.Games;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -59,26 +60,33 @@ public sealed class GameBarWidgetTests
             var order = GameBarWidget.Order(package, Convert.ToHexString(SHA256.HashData("good"u8)));
             var pretend = order.Replace(GameBarWidget.Safe, $"'{safe}'").Replace(GameBarWidget.Add, $"[IO.File]::Copy($mine, '{put}')");
             Assert.DoesNotContain("Add-AppxPackage", pretend);
-            async Task<(bool, bool)> Try()
+            async Task<(int?, bool)> Try()
             {
-                var done = await PowerShell.Run(pretend, asAdministrator: false);
+                var done = await PowerShell.Code(pretend, asAdministrator: false);
                 Assert.Empty(Directory.GetFiles(safe)); // nothing is left there
                 return (done, File.Exists(put));
             }
-            Assert.Equal((true, true), await Try());
+            Assert.Equal((0, true), await Try());
             Assert.Equal("good", File.ReadAllText(put));
             File.Delete(put);
 
             File.WriteAllText(package, "evil");
-            Assert.Equal((false, false), await Try());
-            using (File.Open(package, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) Assert.Equal((false, false), await Try()); // nobody can look at it
+            Assert.Equal((GameBarWidget.Changed, false), await Try());
+            using (File.Open(package, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) Assert.Equal((GameBarWidget.Changed, false), await Try()); // nobody can look at it
             using (var part = File.Open(package, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
             {
                 part.Lock(0, 1);
-                Assert.Equal((false, false), await Try());
+                await Fails();
             }
             File.Delete(package);
-            Assert.Equal((false, false), await Try());
+            await Fails();
+
+            async Task Fails()
+            {
+                var (code, there) = await Try();
+                Assert.False(there);
+                Assert.True(code < 0, $"{code}"); // what Windows calls it, for the player to tell
+            }
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -90,7 +98,7 @@ public sealed class GameBarWidgetTests
         if (Environment.GetEnvironmentVariable("SORAKAMI_WIDGET") is not { Length: > 0 } folder) return;
         var package = Directory.GetFiles(folder, "*.msix", SearchOption.AllDirectories).Single(f => !f.Contains("Dependencies"));
         var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(package)));
-        Assert.False(await GameBarWidget.Install(package, Hash)); // it is not that one
+        await Assert.ThrowsAsync<PlayerException>(() => GameBarWidget.Install(package, Hash)); // it is not that one
         Assert.True(await GameBarWidget.Install(package, hash));
         Assert.NotNull(GameBarWidget.Installed());
     }

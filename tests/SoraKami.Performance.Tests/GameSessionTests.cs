@@ -721,7 +721,7 @@ public class GameSessionTests : InFolder
         var s = Session(new(60));
         List<LiveState> seen = [];
         s.Changed += seen.Add;
-        Play(s, 50, 21);
+        Play(s, 50, 36);
         Assert.Contains(seen, l => l.Cap == 40 && l.Message.StartsWith("No llega a 60"));
         Assert.DoesNotContain(seen, l => l.Doubtful && l.Message.Length > 0);
     }
@@ -824,6 +824,17 @@ public class GameSessionTests : InFolder
         Assert.Equal((true, sent + 1), (_amd.Now.Afmf!.Value.On, s.Sent));
         s.End();
         Assert.Equal(before, _amd.Now);
+    }
+
+    [Theory, InlineData(40, 90), InlineData(null, 60)]
+    public void With_the_options_the_limit_of_another_program_is_not_sent_away(int? wanted, int theirs)
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = None };
+        var s = Session(new(wanted, Driver: new(Afmf: new(false, 0))));
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, theirs) }; // it has its own for this game
+        Play(s, 40, 11);
+        Assert.Equal((false, new Setting(true, theirs), false), (_amd.Now.Afmf!.Value.On, _amd.Now.Cap!.Value, s.Limits));
+        Assert.Contains("un límite de FPS", s.State.Message.Replace("el límite", "un límite")); // and the player is told
     }
 
     [Fact]

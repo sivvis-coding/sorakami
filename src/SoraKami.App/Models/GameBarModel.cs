@@ -5,9 +5,9 @@ using SoraKami.Games;
 namespace SoraKami.App.Models;
 
 /// <summary>Puts the widget in Game Bar, and says when the one there is an old one.</summary>
-/// <param name="turnOn">Has Game Bar be able to open SoraKami, without which the widget does nothing.</param>
+/// <param name="turnOn">Has Game Bar be able to open SoraKami, without which the widget does nothing. False if it could not, and it has said why.</param>
 /// <param name="say">How it has gone.</param>
-public sealed partial class GameBarModel(GameHub hub, Action<Action> onScreen, Action turnOn, Action<string> say) : ObservableObject
+public sealed partial class GameBarModel(GameHub hub, Action<Action> onScreen, Func<bool> turnOn, Action<string> say) : ObservableObject
 {
     private Version? _there;
 
@@ -46,11 +46,16 @@ public sealed partial class GameBarModel(GameHub hub, Action<Action> onScreen, A
                     : "Windows no ha instalado el widget. Vuelve a pulsar y, cuando te pida permiso, dile que sí.");
                 return;
             }
-            turnOn();
-            say("Hecho. Abre Game Bar con el botón Xbox, elige el widget de SoraKami y pulsa «Abrir SoraKami».");
-            SafeFile.Remove(file);
+            Tidy(file);
+            if (turnOn()) say("Hecho. Abre Game Bar con el botón Xbox, elige el widget de SoraKami y pulsa «Abrir SoraKami».");
         }
         catch (Exception e) when (Trouble.Expected(e)) { say(Trouble.Text(e)); }
         finally { Busy = false; }
+    }
+
+    private static void Tidy(string file)
+    {
+        try { SafeFile.Remove(file); }
+        catch (Exception e) when (Trouble.Expected(e)) { } // the widget is there all the same, and the next one goes over it
     }
 }

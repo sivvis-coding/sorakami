@@ -9,7 +9,10 @@ internal static class PowerShell
     /// <param name="command">Without double quotes. It may run as administrator: nothing in it can be text that somebody else wrote.</param>
     /// <param name="asAdministrator">Windows shows its own confirmation.</param>
     /// <returns>False if the player says no, or it fails.</returns>
-    public static async Task<bool> Run(string command, bool asAdministrator)
+    public static async Task<bool> Run(string command, bool asAdministrator) => await Code(command, asAdministrator) == 0;
+
+    /// <returns>What it ends with: 0 if it goes well. Null if the player says no.</returns>
+    public static async Task<int?> Code(string command, bool asAdministrator)
     {
         // At the first thing that fails it ends: by itself it would go on with the next one, whatever that is.
         // Only Windows' own modules: one in the player's documents would run as administrator.
@@ -22,8 +25,8 @@ internal static class PowerShell
         {
             using var p = Process.Start(start)!;
             await p.WaitForExitAsync();
-            return p.ExitCode == 0;
+            return p.ExitCode;
         }
-        catch (Win32Exception) { return false; } // the player said no
+        catch (Win32Exception) { return null; } // the player said no
     }
 }

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using SoraKami.App.Models;
 using SoraKami.App.Views;
+using SoraKami.Games;
 using SoraKami.Windows;
 
 namespace SoraKami.App.Tests;
@@ -126,6 +127,10 @@ public class SettingsTests
 
         await bar.InstallCommand.ExecuteAsync(null); // the player says no
         Assert.Equal(("Windows no ha instalado el widget. Vuelve a pulsar y, cuando te pida permiso, dile que sí.", true, false), (settings.Problems, bar.CanInstall, settings.FromGameBar));
+
+        s.Handheld.Installs = (_, _) => throw new PlayerException("Windows no ha podido.");
+        await bar.InstallCommand.ExecuteAsync(null);
+        Assert.Equal(("Windows no ha podido.", true), (settings.Problems, bar.CanInstall));
 
         s.Handheld.Installs = (_, _) => true; // with the account of somebody else
         await bar.InstallCommand.ExecuteAsync(null);

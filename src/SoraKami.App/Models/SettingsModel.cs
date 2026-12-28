@@ -167,7 +167,7 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
     }
     [RelayCommand] private void PutIn(Corner corner) => Set(hub.OverGame with { Corner = corner });
 
-    public GameBarModel GameBar => field ??= new(hub, onScreen, () => { if (!FromGameBar) ToggleGameBar(); }, said => Problems = said);
+    public GameBarModel GameBar => field ??= new(hub, onScreen, () => { if (!FromGameBar) ToggleGameBar(); return FromGameBar; }, said => Problems = said);
     public bool FromGameBar => _fromGameBar ??= hub.Handheld.OpensFromGameBar;
     private bool? _fromGameBar;
     public string GameBarText => $"Abrirme desde Game Bar: {(FromGameBar ? "sí" : "no")}";

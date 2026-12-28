@@ -176,7 +176,7 @@ public sealed class GameSession
             var stats = FrameStats.From(window, _keeper.Cap);
             _screen = window.GroupBy(f => f.Screen).MaxBy(g => g.Count())!.Key;
             _message = "";
-            if (InsistOnOptions() | Insist())
+            if (InsistOnOptions() || Insist())
             {
                 Tell(FrameStats.Empty); // it was measured without the limit, or with other options
                 return;
@@ -484,6 +484,7 @@ public sealed class GameSession
         try { back = wanted.Only(_driver.PutBack(_driver.Read())); }
         catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { return false; }
         if (back == new DriverState()) return false;
+        if (!Insist()) NoticeOthers(); // the limit goes with them, and must not go over the one of somebody else
         (_opening, _message) = (0, "Otro programa ha cambiado los ajustes de AMD al abrir el juego. Los he puesto otra vez como los tienes aquí.");
         Apply(back);
         return true;
