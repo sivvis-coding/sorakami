@@ -102,6 +102,9 @@ public sealed partial class PerformanceModel : ObservableObject
     /// <summary>What they chose is not being done.</summary>
     public bool CanPutBack => Plan.Target is not null && Session?.Limits == false;
     [RelayCommand] private void PutBack() => Change(plan => plan);
+    public bool HasGraph => HasNumbers && Recent.Count > 0 && !CanPutBack; // that button goes in its place
+    /// <summary>What did not fit, where messages go, so that nothing else has to move.</summary>
+    [RelayCommand] private void SeeDetail() => _say(Detail);
     public bool Auto => Plan.Auto;
     public string AutoText => Auto ? "Automático: sí" : "Automático: no";
     public bool IsBlurry => Symptom == Games.Symptom.Blurry;

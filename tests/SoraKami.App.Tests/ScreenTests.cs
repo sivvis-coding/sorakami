@@ -139,6 +139,54 @@ public class ScreenTests
         Assert.Equal((headline, Diagnosis.WhatLimits(FrameStats.Empty with { Limit = stops, AvgFps = fps }, 40)), (s.Game.Performance.Headline, s.Game.Performance.Detail));
     }
 
+    [AvaloniaTheory, InlineData(0, 0), InlineData(1080, 620), InlineData(1280, 672), InlineData(860, 430)]
+    public void Nothing_moves_under_the_finger_when_what_it_says_changes(int width, int height)
+    {
+        using var s = new Stage();
+        s.Handheld.WithWatts();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.MoreOptions = true;
+        if (width > 0) s.Show((width, height));
+        s.StartGame("Full");
+        if (width == 0) s.ShowWidget();
+        var fps = width == 0 ? s.Widget.Game!.Performance : s.Game.Performance;
+        var panel = s.Window!.GetVisualDescendants().OfType<FpsPanel>().Single(p => p.IsEffectivelyVisible);
+        var whole = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Ver más");
+        double[] Places() => [.. panel.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b != whole && b.Content as string is not "Volver a ponerlo").Select(b => b.TranslatePoint(default, panel)!.Value.Y)];
+        void Play(double seconds) { foreach (var f in s.Handheld.Play(seconds)) s.Hub.Session!.Add(f); s.Settle(); }
+        var (places, said) = (Places(), new HashSet<string>());
+        void Same(string headline)
+        {
+            Assert.StartsWith(headline, fps.Headline);
+            Assert.True(said.Add(fps.Detail));
+            Assert.Equal(places, Places());
+            var texts = panel.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToArray();
+            Assert.All(texts, t => Assert.True(t.TextLayout.Height <= t.Bounds.Height + .5, t.Text)); // and each one is whole in its place, or says that there is more
+            Assert.Equal(whole.IsVisible, texts.Single(t => t.Text == fps.Detail).TextLayout.TextLines.Any(l => l.HasCollapsed));
+            s.Shot($"card-{width}-{said.Count}");
+        }
+
+        Same("Midiendo…");
+        Play(6);
+        Same("No llega a 60");
+        Play(30);
+        Same("Ajustado a 40");
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Cap = new(true, 1000) };
+        Play(20);
+        Assert.True(fps.CanPutBack);
+        Same("Tu límite de 60 no está puesto");
+        fps.PutBackCommand.Execute(null);
+        (s.Handheld.Deaf, s.Handheld.Screen, s.Handheld.Capable) = (true, ScreenMode.Window, 110);
+        Play(20);
+        Same("Este juego no hace caso al límite");
+        Assert.True(whole.IsVisible || width != 0);
+        if (!whole.IsVisible) return;
+        whole.Command!.Execute(null);
+        s.Settle();
+        Assert.Equal(fps.Detail, width == 0 ? s.Widget.Toast : s.Main.Toast);
+        Assert.Equal(places, Places());
+    }
+
     [AvaloniaTheory, InlineData(true), InlineData(false)]
     public void A_limit_of_another_program_is_not_taken_for_what_the_player_chose(bool inThePanel)
     {

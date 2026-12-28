@@ -3,6 +3,8 @@ using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SoraKami.App.Models;
@@ -30,7 +32,23 @@ public partial class SettingsView : UserControl
         };
     }
 }
-public partial class FpsPanel : UserControl { public FpsPanel() => InitializeComponent(); }
+public partial class FpsPanel : UserControl
+{
+    public FpsPanel()
+    {
+        InitializeComponent();
+        DetailText.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) OfferWhole(); };
+        DetailPlace.PropertyChanged += (_, e) => { if (e.Property == BoundsProperty) OfferWhole(); };
+    }
+
+    // Measured without the button beside it, or the button itself would be the reason for it to be there.
+    private void OfferWhole()
+    {
+        if (DetailPlace.Bounds.Width <= 0) return;
+        using var whole = new TextLayout(DetailText.Text, new(DetailText.FontFamily, DetailText.FontStyle, DetailText.FontWeight), DetailText.FontSize, null, textWrapping: TextWrapping.Wrap, maxWidth: DetailPlace.Bounds.Width);
+        WholeButton.IsVisible = whole.TextLines.Count > DetailText.MaxLines;
+    }
+}
 public partial class GraphicsPanel : UserControl { public GraphicsPanel() => InitializeComponent(); }
 public partial class PerformanceView : UserControl { public PerformanceView() => InitializeComponent(); }
 public partial class TrophiesView : UserControl { public TrophiesView() => InitializeComponent(); }

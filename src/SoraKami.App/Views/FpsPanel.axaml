@@ -2,22 +2,25 @@
              xmlns:m="using:SoraKami.App.Models" xmlns:v="using:SoraKami.App.Views" x:Class="SoraKami.App.Views.FpsPanel" x:DataType="m:PerformanceModel">
   <!-- How it runs and the FPS to keep. The same in the window and in the widget. -->
   <StackPanel Spacing="14">
+    <!-- What it says changes while somebody is about to press something below, so everything here has a place of its own that never grows. -->
     <Border Classes="card">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18" RowDefinitions="132,66" RowSpacing="10">
         <Panel Width="132" Height="132" VerticalAlignment="Top">
           <v:Dial Value="{Binding Average}" Target="{Binding Wanted}" Mood="{Binding Mood}" />
           <TextBlock Text="{Binding Fps}" FontSize="34" FontWeight="SemiBold" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsVisible="{Binding HasNumbers}" AutomationProperties.Name="{Binding FpsText}" />
         </Panel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="10">
-          <StackPanel Spacing="2"><TextBlock Classes="title" FontSize="20" Text="{Binding Headline}" /><TextBlock Text="{Binding Detail}" /></StackPanel>
-          <StackPanel Spacing="10" IsVisible="{Binding HasNumbers}">
-            <v:Graph Height="44" Values="{Binding Recent}" Target="{Binding Wanted}" IsVisible="{Binding Recent.Count}" />
-            <TextBlock Classes="note" Text="{Binding CapText}" />
-          </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+          <TextBlock Classes="title" FontSize="20" LineHeight="26" MaxLines="2" TextTrimming="CharacterEllipsis" Text="{Binding Headline}" />
+          <v:Graph Height="44" Values="{Binding Recent}" Target="{Binding Wanted}" IsVisible="{Binding HasGraph}" />
+          <Button Content="Volver a ponerlo" Classes="main fill" IsVisible="{Binding CanPutBack}" Command="{Binding PutBackCommand}" />
+          <TextBlock Classes="note" LineHeight="20" MaxLines="1" Text="{Binding CapText}" IsVisible="{Binding HasNumbers}" />
         </StackPanel>
+        <Grid x:Name="DetailPlace" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock x:Name="DetailText" LineHeight="22" MaxLines="3" TextTrimming="WordEllipsis" Text="{Binding Detail}" />
+          <Button x:Name="WholeButton" Grid.Column="1" Content="Ver más" VerticalAlignment="Center" Command="{Binding SeeDetailCommand}" IsVisible="False" />
+        </Grid>
       </Grid>
     </Border>
-    <Button Content="Volver a ponerlo" Classes="main fill" IsVisible="{Binding CanPutBack}" Command="{Binding PutBackCommand}" />
     <TextBlock Classes="title" Text="¿Cómo quieres jugar?" />
     <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
       <Button Classes="fill" Classes.chosen="{Binding IsPerformance}" Command="{Binding PlayCommand}" CommandParameter="Performance" AutomationProperties.Name="Rendimiento">
@@ -27,9 +30,9 @@
         <StackPanel Margin="4,8" Spacing="2"><TextBlock FontSize="20" Text="Calidad" TextAlignment="Center" /><TextBlock FontSize="15" FontWeight="Normal" Text="Primero la imagen" TextAlignment="Center" /></StackPanel>
       </Button>
     </Grid>
-    <TextBlock Text="{Binding ModeText}" />
+    <TextBlock LineHeight="22" MinHeight="44" Text="{Binding ModeText}" />
     <Button Classes="fill" Classes.chosen="{Binding Saving}" Content="{Binding SavingText}" Command="{Binding ToggleSavingCommand}" IsVisible="{Binding CanSave}" />
-    <TextBlock Text="{Binding WattsText}" IsVisible="{Binding WattsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <TextBlock LineHeight="22" MinHeight="44" Text="{Binding WattsText}" IsVisible="{Binding CanSave}" />
     <TextBlock Classes="note" Text="{Binding OtherText}" IsVisible="{Binding OtherText, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <Button Classes="fill" Content="Reiniciar el juego" Command="{Binding AskRestartCommand}" IsVisible="{Binding OffersRestart}" />
     <Border Classes="card notice" IsVisible="{Binding AsksRestart}">
