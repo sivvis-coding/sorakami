@@ -448,7 +448,7 @@ public sealed class GameHub : IDisposable
         {
             var (saved, settings) = (Saved(game.Profile.Id), SettingsOf(game));
             bool later = settings?.CanRestore == true && IsOpen(game);
-            if (!later) settings?.Restore();
+            var kept = later ? [] : settings?.Restore() ?? [];
             var plan = (saved.Before ?? saved.Plan) with { Driver = null, Saving = false };
             Save(game.Profile.Id, saved with { Plan = plan, Before = null, Restore = later, Later = null, Trial = null, Mode = null, Other = saved.Other?.Undone() });
             _waiting = true;
@@ -460,11 +460,15 @@ public sealed class GameHub : IDisposable
             }
             // While another game is open, what the driver has is for that one.
             else if (Active is null && Handheld.Driver?.Restore() == false) failed = "El driver no me deja leer uno de sus ajustes. Lo intentaré otra vez al cerrar el próximo juego.";
-            told = failed ?? (later ? "Hecho. Los gráficos del propio juego vuelven a estar como antes en cuanto lo cierres." : "Todo vuelve a estar como antes.");
+            told = failed ?? (later ? "Hecho. Los gráficos del propio juego vuelven a estar como antes en cuanto lo cierres." : $"Todo vuelve a estar como antes{But(kept)}.");
         }
         PlanChanged?.Invoke(game.Profile.Id);
         return told;
     }
+
+    // What is not as it was, because somebody else has changed it since. Nobody can say who, so it is left alone.
+    private static string But(IReadOnlyList<Option> kept) => kept.Count == 0 ? ""
+        : $", menos {string.Join(", ", kept.Select(o => Proposals.Names[o]))}: ha cambiado después, en el menú del juego o por el propio juego, y lo dejo así";
 
     // What had to wait until its game was closed. If something goes wrong, it waits for the next one that is, or for the app to start again.
     private void Finish()
@@ -478,11 +482,11 @@ public sealed class GameHub : IDisposable
             try
             {
                 if (SettingsOf(game) is not { } settings) throw new SettingsException("Abre el juego una vez para que sepa dónde está.");
-                if (saved.Restore) settings.Restore();
+                var kept = saved.Restore ? settings.Restore() : [];
                 bool none = saved.Later is { } set && settings.Apply(set).Count == set.Count;
                 Save(id, saved with { Restore = false, Later = null, Trial = none || saved.Restore ? null : saved.Trial }); // with two things changed, nobody could tell
                 Tell(none ? $"Esta versión de {name} no tiene los ajustes que íbamos a cambiar."
-                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes." : $"Ya he cambiado los gráficos de {name}. Lo verás la próxima vez que lo abras.");
+                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes{But(kept)}." : $"Ya he cambiado los gráficos de {name}. Lo verás la próxima vez que lo abras.");
             }
             catch (Exception e) when (Trouble.Expected(e)) { Tell($"No he podido cambiar los gráficos de {name}. Lo intentaré otra vez al cerrar el próximo juego. {Trouble.Text(e)}"); }
         }

@@ -14,6 +14,7 @@
 
 - The game only offers 30, 60 and 120 FPS, and lowers them by itself on slower screens: 60 needs at least 58 Hz, and 120 at least 118 Hz.
 - It reads any missing or invalid value as the default one.
+- When it opens it sets `REN_RAT` to `DYNAMIC_RENDER_RATIO_MAX`: 65 went to 100 after we had put the maximum in 100, on the ROG Xbox Ally X ([#62](https://github.com/sivvis-coding/sorakami/issues/62)). That is what `follows` says.
 - Every mod that uses `dinput8.dll` excludes the others.
 - [Nioh-3-Engine](https://github.com/AhmxdNYC/Nioh-3-Engine) is not recommended here: it brings its own installer and updater, and changes bosses, enemies and weapons besides performance.
 

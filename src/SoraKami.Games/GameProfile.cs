@@ -76,9 +76,10 @@ public sealed record OtherVersion(string Exe, string? SettingsPath = null);
 
 /// <param name="Path">Starts with %LOCALAPPDATA%, %APPDATA%, %DOCUMENTS% or %GAME% (the folder of the executable).</param>
 /// <param name="WithEveryChange">The preset that means "custom", if the game has to be told whenever anything else changes.</param>
+/// <param name="Follows">Options that the game itself sets to the value of another one when it opens, each with the one that it follows.</param>
 public sealed record SettingsFile(
     string Path, SettingsFormat Format, IReadOnlyDictionary<Option, OptionMap> Options,
-    IReadOnlyDictionary<Option, string>? WithEveryChange = null);
+    IReadOnlyDictionary<Option, string>? WithEveryChange = null, IReadOnlyDictionary<Option, Option>? Follows = null);
 
 /// <summary>Where an option lives in the settings file and what it accepts: a list of values, or a range.</summary>
 /// <param name="Key">XML: element name or path. INI: "Section/Key". JSON: "a/b/c".</param>

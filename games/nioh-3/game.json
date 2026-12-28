@@ -12,6 +12,9 @@
     "withEveryChange": {
       "preset": "CUSTOM"
     },
+    "follows": {
+      "renderScale": "renderScaleMax"
+    },
     "options": {
       "preset": {
         "key": "PRESET",

@@ -175,6 +175,22 @@ public class HubTests
         Assert.Equal(new(new GamePlan(60, Auto: false), s.Hub.Saved("full").ExePath), s.Hub.Saved("full"));
     }
 
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void What_has_not_gone_back_is_told(bool open)
+    {
+        using var s = Playing();
+        var told = new List<string>();
+        s.Hub.Message += told.Add;
+        Agree(s, ("motionBlur", "0"), ("renderScaleMin", "50"));
+        Close(s);
+        File.WriteAllText(s.SettingsPath, Read(s).Replace("Scale=50", "Scale=75")); // in the menu of the game
+        if (open) s.StartGame("Full");
+        var said = s.Hub.Undo(Full(s.Hub));
+        if (open) { Close(s); said = told[^1]; }
+        Assert.StartsWith(open ? "Los gráficos de Full vuelven a estar como antes, menos resolución mínima: " : "Todo vuelve a estar como antes, menos resolución mínima: ", said);
+        Assert.Equal("[Video]\nBlur=1\nScale=75\n", Read(s));
+    }
+
     [AvaloniaFact]
     public void What_has_just_been_agreed_on_can_be_taken_back_alone()
     {

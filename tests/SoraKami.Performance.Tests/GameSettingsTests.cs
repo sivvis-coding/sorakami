@@ -56,7 +56,7 @@ public class GameSettingsTests : InFolder
         s.Apply(Set("LIGHT", "60"));
         File.WriteAllText(File_, File.ReadAllText(File_).Replace("60", "80").Replace("mine", "yours"));
         var promised = s.Read(restored: true);
-        s.Restore();
+        Assert.Equal([Option.RenderScaleMin], s.Restore());
         Assert.Equal(promised, s.Read());
         Assert.Equal(("HIGH", "80"), (s.Read()[Option.GlobalIllumination], s.Read()[Option.RenderScaleMin]));
         Assert.Contains("yours", File.ReadAllText(File_));
@@ -233,6 +233,61 @@ public class GameSettingsTests : InFolder
         Assert.True(s.CanRestore);
         s.Apply(new Dictionary<Option, string> { [Option.RenderScaleMin] = "25" });
         Assert.Equal((text, false), (File.ReadAllText(File_), s.CanRestore)); // the preset too, which nobody had asked for
+    }
+
+    // As Nioh 3 does: when it opens, the resolution goes to the most that the dynamic one admits.
+    private const string Led = "<config><GI>LIGHT</GI><SCALE>65</SCALE><MOST>65</MOST><OTHER>1</OTHER></config>";
+    private GameSettings Leading()
+    {
+        File.WriteAllText(File_, Led);
+        return new(new("%GAME%/config.xml", SettingsFormat.Xml, new Dictionary<Option, OptionMap>
+        {
+            [Option.GlobalIllumination] = new("GI", ["LIGHT", "HIGH"]), [Option.RenderScale] = new("SCALE", Min: 25, Max: 100, Step: 5), [Option.RenderScaleMax] = new("MOST", Min: 25, Max: 100, Step: 5),
+        }, Follows: new Dictionary<Option, Option> { [Option.RenderScale] = Option.RenderScaleMax }), File_, Path.Combine(_root, "store"), () => _open);
+    }
+    private void Put(string key, string value) => File.WriteAllText(File_, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(File_), $"<{key}>.*</{key}>", $"<{key}>{value}</{key}>"));
+    private void Played() { Put("SCALE", File.ReadAllText(File_).Split("<MOST>")[1].Split('<')[0]); Put("OTHER", "2"); }
+    private static Dictionary<Option, string> Most(string most) => new() { [Option.RenderScaleMax] = most, [Option.GlobalIllumination] = "HIGH" };
+
+    [Fact]
+    public void What_the_game_moves_because_of_us_goes_back_too()
+    {
+        var s = Leading();
+        s.Apply(Most("100"));
+        Played();
+        Assert.Equal("100", s.Read()[Option.RenderScale]);
+        s.Apply(Most("80")); // another mode, and another game
+        Assert.Equal("65", s.Read()[Option.RenderScale]);
+        Played();
+        var promised = s.Read(restored: true);
+        Assert.Empty(s.Restore());
+        Assert.Equal(promised, s.Read());
+        Assert.Equal(Led.Replace("<OTHER>1", "<OTHER>2"), File.ReadAllText(File_));
+    }
+
+    [Fact]
+    public void But_not_what_the_player_has_moved_since()
+    {
+        var s = Leading();
+        s.Apply(Most("100"));
+        Played();
+        Put("SCALE", "50");
+        Assert.Equal("50", s.Read(restored: true)[Option.RenderScale]);
+        Assert.Equal([Option.RenderScale], s.Restore()); // and it is told
+        Assert.Equal(("50", "65", "LIGHT"), (s.Read()[Option.RenderScale], s.Read()[Option.RenderScaleMax], s.Read()[Option.GlobalIllumination]));
+    }
+
+    [Fact]
+    public void What_the_game_had_moved_can_also_be_changed_on_purpose()
+    {
+        var s = Leading();
+        s.Apply(Most("100"));
+        Played();
+        s.Apply(new Dictionary<Option, string> { [Option.RenderScale] = "40" });
+        Assert.Equal("40", s.Read()[Option.RenderScale]);
+        Played(); // it does not let it be
+        Assert.Empty(s.Restore());
+        Assert.Equal("65", s.Read()[Option.RenderScale]);
     }
 
     [Theory, MemberData(nameof(All))]

@@ -29,6 +29,13 @@ public class GameCatalogTests
     public void What_the_player_is_not_told_about_can_only_be_the_preset() =>
         Assert.Contains("settings.withEveryChange", OnlyError(Folder(Good.Replace("""{ "preset": "CUSTOM" }""", """{ "preset": "CUSTOM", "renderScaleMin": "25" }"""))));
 
+    [Theory]
+    [InlineData("\"renderScale\": \"renderScaleMin\"", "needs both")]
+    [InlineData("\"renderScaleMin\": \"preset\", \"preset\": \"frameGeneration\"", "follows another one")]
+    [InlineData("\"renderScaleMin\": \"renderScaleMin\"", "follows another one")]
+    public void What_follows_another_option_has_to_be_there_and_no_more_than_a_step_away(string follows, string problem) =>
+        Assert.Contains(problem, OnlyError(Folder(Good.Replace("\"withEveryChange\"", $"\"follows\": {{ {follows} }}, \"withEveryChange\""))));
+
     [Fact]
     public void Reads_a_complete_folder()
     {
