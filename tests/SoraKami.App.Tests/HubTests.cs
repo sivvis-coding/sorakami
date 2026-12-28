@@ -38,7 +38,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("limite", "40"), ("ris", "50"), ("motionBlur", "0"));
         Assert.Equal((new Setting(true, 40), new Setting(true, 50)), (s.Handheld.Amd.State.Cap, s.Handheld.Amd.State.Ris));
         Assert.Equal(Original, Read(s));
@@ -95,7 +95,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("motionBlur", "0"));
         s.StartGame("Plain", 8); // with the other still behind
         Assert.Equal("Plain", s.Hub.Active!.Profile.Name);
@@ -180,7 +180,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("motionBlur", "0"), ("renderScaleMin", "50"));
         Close(s);
         File.WriteAllText(s.SettingsPath, Read(s).Replace("Scale=50", "Scale=75")); // in the menu of the game
@@ -413,7 +413,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Play(s, 190);
         Agree(s, ("para", "fluidez"), ("motionBlur", "0"));
         File.WriteAllText(s.SettingsPath, "[Video]\nScale=25\n"); // it has been updated
@@ -478,7 +478,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Agree(s, ("motionBlur", "0"));
         File.SetAttributes(s.SettingsPath, FileAttributes.ReadOnly);
         Close(s);
@@ -495,7 +495,7 @@ public class HubTests
     {
         using var s = Playing();
         var told = new List<string>();
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Play(s, 190);
         Directory.CreateDirectory(Path.Combine(s.Handheld.DataFolder, "sessions.jsonl")); // the disk is full
         Close(s);

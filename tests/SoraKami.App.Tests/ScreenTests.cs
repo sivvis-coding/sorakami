@@ -529,7 +529,7 @@ public class ScreenTests
         var tab = s.Widget.Game!.Performance;
         tab.PlayCommand.Execute("Quality");
         List<string> told = [];
-        s.Hub.Message += told.Add;
+        s.Hub.Message += m => told.Add(m.Text);
         Plug(s, battery: true);
         Assert.Equal((60, true, null), (s.Hub.Session!.State.Cap, tab.IsQuality, tab.OtherText)); // nothing has been chosen here, so it is the same
         Assert.Empty(told);

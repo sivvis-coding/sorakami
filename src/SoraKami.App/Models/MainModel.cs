@@ -128,11 +128,13 @@ public sealed partial class MainModel : ObservableObject
         hub.Live += s => onScreen(() => { if (Shown && Screen is GameModel g && g.Game.Profile.Id == _hub.Active?.Profile.Id) g.Performance.Show(s); });
         hub.PlanChanged += id => onScreen(() => { if (Shown && Screen is GameModel g && g.Game.Profile.Id == id) g.Performance.CatchUp(); });
         hub.Marked += id => onScreen(() => { if (Screen is GameModel g && g.Game.Profile.Id == id) g.Trophies.CatchUp(); });
-        hub.Message += m =>
+        hub.Message += m => onScreen(() =>
         {
-            var of = hub.Active?.Profile.Id; // now, because by the time that it is on the screen it may be another
-            onScreen(() => { Say(m); _toast = (of, true); });
-        };
+            // What will be seen in a game is not for the page of another. What has gone wrong is, and says its name.
+            if (m.UntilOpen && Screen is GameModel page && page.Game.Profile.Id != m.Game) { hub.Remember(m.Text); return; }
+            Say(m.Text);
+            _toast = m;
+        });
         hub.Over += m => onScreen(() => { if (Toast == m) Toast = ""; });
         hub.Noted += () => onScreen(() =>
         {
@@ -157,13 +159,24 @@ public sealed partial class MainModel : ObservableObject
     } = true;
 
     public void Say(string message) { (Toast, _toast) = (message, default); _hub.Remember(message); }
-    private (string? Game, bool FromHub) _toast; // whose the message is, and whether it came by itself
+    private Notice? _toast; // the message, if it came by itself
 
     /// <summary>A message is about what was on the screen, so it goes with it. If nobody has asked to leave, what they may not have read yet stays, unless it is of another game.</summary>
     private void Clear(string? next = null, bool asked = true)
     {
-        if (asked || !_toast.FromHub || _toast.Game is { } of && of != next) Toast = "";
+        if (asked || _toast is null || _toast.Game is { } of && of != next) Toast = "";
     }
+
+    /// <summary>A game has been opened or closed, and with it goes what was said before that: that it was being opened, or what would be seen in it.</summary>
+    private void ClearBefore()
+    {
+        var now = _hub.Active?.Profile.Id;
+        if (now == _last) return;
+        _last = now;
+        if (now is null && (_hub.Restarting || Screen is not GameModel)) return; // it is still being closed to open it, or it was about something else
+        if (_toast is null || _toast.UntilOpen && _toast.Game == now) Toast = "";
+    }
+    private string? _last;
     [RelayCommand] private void CloseToast() => Toast = "";
 
     private void Open(KnownGame game) => Open(game, asked: true);
@@ -190,6 +203,7 @@ public sealed partial class MainModel : ObservableObject
     private void ActiveChanged()
     {
         _played |= _hub.Active is not null;
+        ClearBefore();
         // What was noted while playing is looked at now, when there is time for it.
         if (_hub.Active is null && _noted && !_hub.Restarting) // that one comes back
         {

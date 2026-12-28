@@ -59,6 +59,11 @@ public sealed record PowerChoice(int? Target, bool Auto, bool Free, bool Saving,
     public PowerChoice Undone() => this with { Target = (Before ?? new(Target)).Target, Free = Before?.Free ?? Free, Before = null, Saving = false, Mode = null };
 }
 
+/// <summary>Something for the player that nobody has asked for just now.</summary>
+/// <param name="Game">Id of the one it is about, or null if it is of none.</param>
+/// <param name="UntilOpen">It says what will be seen when that game is opened, so once it is there is nothing to say.</param>
+public sealed record Notice(string Text, string? Game = null, bool UntilOpen = false);
+
 /// <summary>
 /// Joins the modules: knows the games, notices when one opens or closes and runs its session.
 /// <see cref="Tick"/> does the watching and must be called every couple of seconds.
@@ -99,10 +104,14 @@ public sealed class GameHub : IDisposable
     public event Action<LiveState>? Live;
     /// <summary>What is agreed on for the game with this id is another thing now, whoever has changed it. The app and the widget may both be showing it. Raised from any thread.</summary>
     public event Action<string>? PlanChanged;
-    public event Action<string>? Message;
+    public event Action<Notice>? Message;
     /// <summary>What this message said is no longer so. Raised from any thread.</summary>
     public event Action<string>? Over;
-    public void Tell(string message) => Message?.Invoke(message);
+    /// <param name="of">Id of the game that it is about: the open one, if nobody says another.</param>
+    /// <param name="untilOpen">See <see cref="Notice.UntilOpen"/>.</param>
+    public void Tell(string message, string? of = null, bool untilOpen = false) => Message?.Invoke(new(message, of ?? Active?.Profile.Id, untilOpen));
+    private string? _plug, _lost; // what has been said of the charger, and of a limit that is not there, while it is so
+    private void NoLonger(ref string? told) { if (Interlocked.Exchange(ref told, null) is { } message) Over?.Invoke(message); }
     private int _changing;
     /// <summary>The files of a game are being put or taken out, whatever the screen shows now.</summary>
     public bool ChangingMods => Volatile.Read(ref _changing) > 0;
@@ -138,6 +147,7 @@ public sealed class GameHub : IDisposable
     public GameHub(IHandheld handheld, IEnumerable<GameFolder>? builtIn = null)
     {
         Handheld = handheld;
+        PlanChanged += _ => NoLonger(ref _plug);
         _battery = handheld.OnBattery;
         _builtIn = builtIn ?? BuiltInGames();
         Log = new(Path.Combine(handheld.DataFolder, "sessions.jsonl"));
@@ -485,10 +495,11 @@ public sealed class GameHub : IDisposable
                 var kept = saved.Restore ? settings.Restore() : [];
                 bool none = saved.Later is { } set && settings.Apply(set).Count == set.Count;
                 Save(id, saved with { Restore = false, Later = null, Trial = none || saved.Restore ? null : saved.Trial }); // with two things changed, nobody could tell
+                string later = _again?.Game.Profile.Id == id ? "Lo abro otra vez." : "Lo verás la próxima vez que lo abras.";
                 Tell(none ? $"Esta versión de {name} no tiene los ajustes que íbamos a cambiar."
-                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes{But(kept)}." : $"Ya he cambiado los gráficos de {name}. Lo verás la próxima vez que lo abras.");
+                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes{But(kept)}." : $"Ya he cambiado los gráficos de {name}. {later}", id, untilOpen: !none);
             }
-            catch (Exception e) when (Trouble.Expected(e)) { Tell($"No he podido cambiar los gráficos de {name}. Lo intentaré otra vez al cerrar el próximo juego. {Trouble.Text(e)}"); }
+            catch (Exception e) when (Trouble.Expected(e)) { Tell($"No he podido cambiar los gráficos de {name}. Lo intentaré otra vez al cerrar el próximo juego. {Trouble.Text(e)}", id); }
         }
     }
 
@@ -554,7 +565,7 @@ public sealed class GameHub : IDisposable
             do
             {
                 try { Tick(); }
-                catch (Exception e) when (e is not OperationCanceledException) { Message?.Invoke(Trouble.Text(e)); }
+                catch (Exception e) when (e is not OperationCanceledException) { Tell(Trouble.Text(e)); }
             }
             while (await timer.WaitForNextTickAsync(stop));
         }
@@ -625,8 +636,9 @@ public sealed class GameHub : IDisposable
                 if (then is not null && then != now.Plan) told = session.Failed ?? $"Ahora {With(_battery)}: {Say(now.Plan.Target, now.Plan.Saving)}.";
             }
         }
-        if (told is not null) Tell(told);
         foreach (var id in others) PlanChanged?.Invoke(id);
+        NoLonger(ref _plug);
+        if (told is not null) Tell(_plug = told);
     }
 
     public static string With(bool battery) => battery ? "con batería" : "con el cargador";
@@ -657,7 +669,7 @@ public sealed class GameHub : IDisposable
             if (running.Game.Profile.Exe.Length > 0 || ProgramFolder(running.Game) is null) Save(id, Saved(id) with { ExePath = running.ExePath });
             if (ModsOf(running.Game) is { } installer) (mods, byHand) = ([.. installer.Installed().Select(m => m.Name)], installer.NamesByHand(running.Game.Profile.Mods));
         }
-        catch (Exception e) when (Trouble.Expected(e)) { Message?.Invoke(Trouble.Text(e)); } // no reason to leave the game without its limit
+        catch (Exception e) when (Trouble.Expected(e)) { Tell(Trouble.Text(e)); } // no reason to leave the game without its limit
         (_running, _looks) = (running, 0);
         var session = new GameSession(id, Saved(id).Plan, Handheld.Driver, Log, () => Handheld.Now(mods, running.Game.Build) with { ModsByHand = byHand }, Handheld.RefreshHz(),
             Handheld.Power, Saved(id).Enough is { } enough ? (enough.Fps, enough.Watts) : null);
@@ -666,7 +678,8 @@ public sealed class GameHub : IDisposable
         {
             Live?.Invoke(s);
             // Where they will find it, whatever they open next. What was never asked for here is not a loss.
-            if (ours && !session.Limits && session.Failed is null && s.Plan is { Target: not null } or { Free: true }) Tell(s.Message);
+            if (ours && !session.Limits && session.Failed is null && s.Plan is { Target: not null } or { Free: true }) Tell(_lost = s.Message);
+            else if (session.Limits) NoLonger(ref _lost);
             ours = session.Limits;
         };
         Session = session;
@@ -683,7 +696,7 @@ public sealed class GameHub : IDisposable
         catch (Exception e) when (Trouble.Expected(e))
         {
             _measureFailures++;
-            Message?.Invoke(_notMeasuring = $"No puedo medir. {Trouble.Text(e)}");
+            Tell(_notMeasuring = $"No puedo medir. {Trouble.Text(e)}");
         }
         void Measured(Frame frame)
         {
@@ -710,7 +723,7 @@ public sealed class GameHub : IDisposable
             _notMeasuring = told;
         }
         if (why is not null) RememberWhy(why);
-        Message?.Invoke(told);
+        Tell(told);
     }
 
     private void Stop()
@@ -719,11 +732,13 @@ public sealed class GameHub : IDisposable
         _measuring?.Dispose();
         _measuring = null;
         MeasuringIsBack(); // or there is nothing to measure
+        NoLonger(ref _plug);
+        NoLonger(ref _lost);
         string? failed = null;
         try { Session?.End(); }
         catch (Exception e) when (Trouble.Expected(e)) { failed = $"{(Handheld.Driver?.Changed == true ? "No he podido dejar el driver como estaba" : Handheld.Power?.Changed == true ? "No he podido devolver los vatios. Elige otra vez tu modo en Armoury Crate" : "No he podido guardar cómo ha ido")}. {Trouble.Text(e)}"; }
         (_running, Session, _waiting) = (null, null, true);
-        if (failed is not null) Message?.Invoke(failed); // it is not only of that game
+        if (failed is not null) Tell(failed); // it is not only of that game
     }
 
     private void TryRestoreDriver()
