@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -23,6 +24,11 @@ public sealed class App : Application
 
     /// <summary>Signalled by a second copy of the program before it leaves.</summary>
     internal static WaitHandle? Again { get; set; }
+
+    /// <summary>There are a real gamepad and real windows to talk to.</summary>
+    [SupportedOSPlatformGuard("windows")] internal static bool OnWindows => !Pretends && OperatingSystem.IsWindows();
+    /// <summary>For the tests: whoever runs them may be holding the gamepad, or have Game Bar open.</summary>
+    internal static bool Pretends { get; set; }
 
     /// <summary>Opened by the link of Game Bar: out of sight, but for the panel.</summary>
     internal static bool FromLink { get; set; }

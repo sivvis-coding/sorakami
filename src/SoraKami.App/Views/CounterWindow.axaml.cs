@@ -16,13 +16,13 @@ public partial class CounterWindow : Window
     private CounterModel? Model => DataContext as CounterModel;
 
     /// <summary>Where the game draws.</summary>
-    internal Func<PixelRect?> Game { get; init; } = () => OperatingSystem.IsWindows() && FrontWindow.Inside(FrontWindow.Current()) is var (left, top, right, bottom)
+    internal Func<PixelRect?> Game { get; init; } = () => App.OnWindows && FrontWindow.Inside(FrontWindow.Current()) is var (left, top, right, bottom)
         ? new PixelRect(left, top, right - left, bottom - top) : null;
 
     public CounterWindow()
     {
         InitializeComponent();
-        if (OperatingSystem.IsWindows()) Win32Properties.AddWindowStylesCallback(this, (style, more) => (style, more | FrontWindow.OnlyToLookAt));
+        if (App.OnWindows) Win32Properties.AddWindowStylesCallback(this, (style, more) => (style, more | FrontWindow.OnlyToLookAt));
         _looks.Tick += (_, _) => Look();
         Closed += (_, _) => { if (Model is { } model) model.Changed -= Follow; _looks.Stop(); };
     }
@@ -48,7 +48,7 @@ public partial class CounterWindow : Window
         Place(game, model.Corner);
         if (IsVisible) return;
         Show();
-        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } me) FrontWindow.Reveal(me.Handle);
+        if (App.OnWindows && TryGetPlatformHandle() is { } me) FrontWindow.Reveal(me.Handle);
         Place(game, model.Corner); // it may have come out somewhere else
     }
 

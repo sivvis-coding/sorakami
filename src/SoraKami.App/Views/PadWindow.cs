@@ -45,7 +45,7 @@ public abstract class PadWindow : Window
     {
         _padTimer.Tick += (_, _) =>
         {
-            Tick(_pad.Poll());
+            Tick(App.OnWindows ? _pad.Poll() : []);
             if (_pad.Scroll != 0) Scroll(_pad.Scroll * 18);
         };
         // The gamepad belongs to the game unless this window is in front.
@@ -63,7 +63,7 @@ public abstract class PadWindow : Window
     internal void TakeControls()
     {
         Activate();
-        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
+        if (App.OnWindows && TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
     }
 
     internal Func<TimeSpan> Clock { get; set; } = () => Stopwatch.GetElapsedTime(0);

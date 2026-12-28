@@ -14,9 +14,9 @@ public partial class WidgetWindow : PadWindow
     private int _times;
 
     // What Windows does with the game, for the tests to do without a real one.
-    internal Func<nint> Front { get; init; } = () => OperatingSystem.IsWindows() ? FrontWindow.Current() : 0;
-    internal Func<nint, bool> IsPutAway { get; init; } = w => OperatingSystem.IsWindows() && FrontWindow.IsPutAway(w);
-    internal Action<nint> GiveBack { get; init; } = w => { if (OperatingSystem.IsWindows()) FrontWindow.GiveBack(w); };
+    internal Func<nint> Front { get; init; } = () => App.OnWindows ? FrontWindow.Current() : 0;
+    internal Func<nint, bool> IsPutAway { get; init; } = w => App.OnWindows && FrontWindow.IsPutAway(w);
+    internal Action<nint> GiveBack { get; init; } = w => { if (App.OnWindows) FrontWindow.GiveBack(w); };
     /// <summary>What a game in exclusive full screen may take to put itself away.</summary>
     internal TimeSpan Fold { get; init; } = TimeSpan.FromSeconds(1);
 
@@ -69,7 +69,7 @@ public partial class WidgetWindow : PadWindow
         Model?.Appear();
         LastFocus = null;
         // Where the game is, which may be a television.
-        var over = OperatingSystem.IsWindows() && FrontWindow.Middle(_game) is var (x, y) ? Screens.ScreenFromPoint(new(x, y)) : null;
+        var over = App.OnWindows && FrontWindow.Middle(_game) is var (x, y) ? Screens.ScreenFromPoint(new(x, y)) : null;
         if ((over ?? Screens.ScreenFromVisual(this) ?? Screens.Primary) is { } screen)
         {
             Height = screen.Bounds.Height / screen.Scaling;
