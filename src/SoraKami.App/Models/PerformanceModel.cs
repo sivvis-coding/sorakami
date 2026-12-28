@@ -416,6 +416,7 @@ public sealed partial class PerformanceModel : ObservableObject
         {
             { Cap: null } => "Sin límite",
             { Ignored: true } => "Este juego no hace caso al límite",
+            { Doubtful: true } => "Va por encima del límite",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted && live.Stats.Reaches(now) => _hub.Saved(_game.Profile.Id).Mode is null ? $"Ajustado a {now}" : $"Estable a {now}",
             { Cap: { } now, Ours: true } when !live.Stats.Reaches(now) => $"No llega a {now}",
             { Cap: { } now } when !live.Stats.Reaches(now) => "No llega a su límite", // nobody has chosen it here
@@ -424,6 +425,7 @@ public sealed partial class PerformanceModel : ObservableObject
         Detail = live switch
         {
             { Message.Length: > 0 } => live.Message,
+            { Doubtful: true } => $"Va a {live.Stats.AvgFps:0} con el límite en {live.Cap}. Puede ser un momento: sigue jugando y te digo si no le hace caso.",
             { Ignored: true, Screen: ScreenMode.Window } => $"El juego va a {live.Stats.AvgFps:0} con el límite en {live.Cap}: el de AMD solo es seguro en pantalla completa exclusiva, y ahora está en ventana o sin bordes. {OwnLimit(live.Cap!.Value)}",
             { Ignored: true } => $"El driver tiene puesto el límite de {live.Cap}, pero el juego va a {live.Stats.AvgFps:0}. {OwnLimit(live.Cap!.Value)}",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted && !live.Stats.Reaches(now) => $"Ni con el límite en {now} va estable: va a {live.Stats.AvgFps:0}. {Diagnosis.WhatLimits(live.Stats, wanted)}",

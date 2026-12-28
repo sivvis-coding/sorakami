@@ -46,7 +46,7 @@ public sealed partial class WidgetModel : ObservableObject
     }
 
     /// <summary>Out of sight it does nothing: a game that is starting needs the machine for itself.</summary>
-    public bool Shown { get; private set; }
+    public bool Shown { get; private set => _hub.PanelOpen = field = value; }
     public void Appear()
     {
         Shown = true;

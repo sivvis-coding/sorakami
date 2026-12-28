@@ -33,6 +33,8 @@ public sealed record LiveState(FrameStats Stats, GamePlan Plan, int? Cap, string
     /// <summary>The most that the driver admits. It is how it is left without a limit, so it is not one.</summary>
     public const int NoCap = 1000;
     public static int? Real(int? cap) => cap < NoCap ? cap : null;
+    /// <summary>It goes well over our limit, and it is too soon to say that the game ignores it.</summary>
+    public bool Doubtful => Ours && !Ignored && Cap is { } cap && Stats.AvgFps > cap * GameSession.WellOver;
 }
 
 /// <summary>
@@ -267,7 +269,7 @@ public sealed class GameSession
     public (int Fps, int Watts)? Enough { get { lock (_lock) return _watts is { Found: true } w && _keeper.Cap is { } cap ? (cap, w.Watts) : null; } }
 
     /// <summary>The player is looking at something else: what was being measured is not play. Call it at every look for as long as they are.</summary>
-    /// <param name="panel">It is SoraKami, over the game. They have not gone anywhere.</param>
+    /// <param name="panel">It is SoraKami, over the game. They have not gone anywhere, but a game that had the screen for itself no longer has it, nor its limit.</param>
     public void Away(bool panel = false)
     {
         lock (_lock)
@@ -321,7 +323,7 @@ public sealed class GameSession
         }
     }
     // A limit is never exact, and it may take a moment to be noticed: one window over it is nothing.
-    private const double WellOver = 1.15;
+    internal const double WellOver = 1.15;
     private const int WindowsToTell = 2;
 
     private const int LooksToPause = 3;

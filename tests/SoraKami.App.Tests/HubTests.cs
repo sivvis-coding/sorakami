@@ -187,7 +187,7 @@ public class HubTests
         if (open) s.StartGame("Full");
         var said = s.Hub.Undo(Full(s.Hub));
         if (open) { Close(s); said = told[^1]; }
-        Assert.StartsWith(open ? "Los gráficos de Full vuelven a estar como antes, menos resolución mínima: " : "Todo vuelve a estar como antes, menos resolución mínima: ", said);
+        Assert.StartsWith(open ? "Los gráficos de Full vuelven a estar como antes de mi primer cambio, menos resolución mínima: " : "Todo vuelve a estar como antes de mi primer cambio, menos resolución mínima: ", said);
         Assert.Equal("[Video]\nBlur=1\nScale=75\n", Read(s));
     }
 
@@ -302,7 +302,7 @@ public class HubTests
         Assert.Equal("El driver de AMD no contesta.", s.Hub.Undo(Full(s.Hub)));
         s.Handheld.Amd.Changing = () => { };
         Assert.True(s.Hub.CanUndo(Full(s.Hub)));
-        if (askedAgain) Assert.Equal("Todo vuelve a estar como antes.", s.Hub.Undo(Full(s.Hub))); else Close(s);
+        if (askedAgain) Assert.Equal("Todo vuelve a estar como antes de mi primer cambio.", s.Hub.Undo(Full(s.Hub))); else Close(s);
         Assert.Equal(before with { Cap = null }, s.Handheld.Amd.State with { Cap = null });
         Assert.False(s.Hub.CanUndo(Full(s.Hub)));
     }
@@ -456,7 +456,7 @@ public class HubTests
         Assert.Null(s.Hub.Saved("full").Trial); // with both at once nobody could tell which one has helped
         Close(s);
         Assert.Equal(Original.Replace("Blur=1", "Blur=0"), Read(s));
-        Assert.Equal("Todo vuelve a estar como antes.", s.Hub.Undo(Full(s.Hub)));
+        Assert.Equal("Todo vuelve a estar como antes de mi primer cambio.", s.Hub.Undo(Full(s.Hub)));
         Assert.Equal(Original, Read(s));
     }
 

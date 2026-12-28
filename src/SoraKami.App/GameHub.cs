@@ -382,6 +382,9 @@ public sealed class GameHub : IDisposable
         && began > since && minutes >= MinutesToTell;
     private const double MinutesToTell = 3;
 
+    /// <summary>The panel is over the game, though Windows may say that the game is still in front.</summary>
+    public bool PanelOpen { get; set; }
+
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
     public bool MoreOptions { get; set; }
 
@@ -494,7 +497,7 @@ public sealed class GameHub : IDisposable
             }
             // While another game is open, what the driver has is for that one.
             else if (Active is null && Handheld.Driver?.Restore() == false) failed = "El driver no me deja leer uno de sus ajustes. Lo intentaré otra vez al cerrar el próximo juego.";
-            told = failed ?? (later ? "Hecho. Los gráficos del propio juego vuelven a estar como antes en cuanto lo cierres." : $"Todo vuelve a estar como antes{But(kept)}.");
+            told = failed ?? (later ? "Hecho. Los gráficos del propio juego vuelven a estar como antes de mi primer cambio en cuanto lo cierres." : $"Todo vuelve a estar como antes de mi primer cambio{But(kept)}.");
         }
         PlanChanged?.Invoke(game.Profile.Id);
         return told;
@@ -521,7 +524,7 @@ public sealed class GameHub : IDisposable
                 Save(id, saved with { Restore = false, Later = null, Trial = none || saved.Restore ? null : saved.Trial }); // with two things changed, nobody could tell
                 string later = _again?.Game.Profile.Id == id ? "Lo abro otra vez." : "Lo verás la próxima vez que lo abras.";
                 Tell(none ? $"Esta versión de {name} no tiene los ajustes que íbamos a cambiar."
-                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes{But(kept)}." : $"Ya he cambiado los gráficos de {name}. {later}", id, untilOpen: !none);
+                    : saved.Later is null ? $"Los gráficos de {name} vuelven a estar como antes de mi primer cambio{But(kept)}." : $"Ya he cambiado los gráficos de {name}. {later}", id, untilOpen: !none);
             }
             catch (Exception e) when (Trouble.Expected(e)) { Tell($"No he podido cambiar los gráficos de {name}. Lo intentaré otra vez al cerrar el próximo juego. {Trouble.Text(e)}", id); }
         }
@@ -617,16 +620,16 @@ public sealed class GameHub : IDisposable
             else
             {
                 var (open, front) = Handheld.Look(running.ProcessId);
-                bool away = front?.Id != running.ProcessId;
+                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && inFront, away = panel || !inFront;
                 // The first one to open may have been a launcher, or a game that is still there while another is played.
-                if (away && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
+                if (!inFront && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
                 else if (!open) Stop();
                 else
                 {
                     changed = false;
                     Session?.Look();
                     OpenAgain(open: true);
-                    if (away) Session?.Away(panel: front?.Id == Environment.ProcessId);
+                    if (away) Session?.Away(panel);
                     else Session?.Here();
                     if (!away && _measuring is null && _measureFailures is > 0 and < 3) StartMeasuring();
                     // Nobody looks at a launcher for a minute, so this is the program that mods go beside.

@@ -1259,7 +1259,10 @@ public class ScreenTests
         s.StartGame("Full");
         s.Handheld.Deaf = true;
         s.Handheld.Capable = 115;
-        foreach (var f in s.Handheld.Play(12)) s.Hub.Session!.Add(f);
+        foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
+        s.Settle();
+        Assert.Equal(("Va por encima del límite", "115"), (s.Game.Performance.Headline, s.Game.Performance.Fps)); // it may be a moment, but it is not well
+        foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal(("Este juego no hace caso al límite", "115"), (s.Game.Performance.Headline, s.Game.Performance.Fps));
         Assert.Equal("El driver tiene puesto el límite de 40, pero el juego va a 115. Si el juego tiene su propio límite de FPS, ponlo en 40 en sus opciones.", s.Game.Performance.Detail);
@@ -1271,5 +1274,29 @@ public class ScreenTests
         Assert.Contains("Pantalla: en ventana o sin bordes", Facts.Now(s.Hub));
         Assert.Contains(s.Game.Performance.Advice, a => a.Title == "Pon el juego en pantalla completa exclusiva");
         s.Shot("ignored-window");
+    }
+
+    /// <summary>With the panel over it, a game that had the screen for itself goes on in a window and without its limit. It is because of us.</summary>
+    [AvaloniaFact]
+    public void With_the_panel_over_it_nobody_judges_the_limit()
+    {
+        using var s = new Stage();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(40));
+        s.StartGame("Full");
+        s.Handheld.Screen = ScreenMode.Exclusive;
+        foreach (var f in s.Handheld.Play(12)) s.Hub.Session!.Add(f);
+        s.ShowWidget();
+        var tab = s.Widget.Game!.Performance;
+        void Plays(int looks) { for (int i = 0; i < looks; i++) { foreach (var f in s.Handheld.Play(2)) s.Hub.Session!.Add(f); s.Hub.Tick(); } s.Settle(); }
+        (s.Handheld.Deaf, s.Handheld.Capable, s.Handheld.Screen) = (true, 115, ScreenMode.Window);
+        Plays(15); // Windows says that the game is in front all the while
+        Assert.Equal(("Va fino", ScreenMode.Exclusive), (tab.Headline, s.Hub.Session!.State.Screen));
+        Assert.DoesNotContain(tab.Advice, a => a.Title.StartsWith("Pon el juego en"));
+
+        s.Widget.HideCommand.Execute(null);
+        (s.Handheld.Deaf, s.Handheld.Screen) = (false, ScreenMode.Exclusive);
+        Plays(6);
+        Assert.Equal((false, ScreenMode.Exclusive), (s.Hub.Session!.State.Ignored, s.Hub.Session.State.Screen));
+        Assert.InRange(s.Hub.Session.Recent(1)[0], 39, 41); // it measures again
     }
 }

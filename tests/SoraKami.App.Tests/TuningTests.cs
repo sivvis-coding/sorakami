@@ -210,7 +210,7 @@ public class TuningTests
         Assert.Equal(40, s.Hub.Saved("full").Plan.Target);
         s.Shot("tuning-undo");
         Press(s, "Deshacer todo");
-        Assert.StartsWith("Todo vuelve a estar como antes.", It(s).Text);
+        Assert.StartsWith("Todo vuelve a estar como antes de mi primer cambio.", It(s).Text);
         Assert.Equal(before, s.Handheld.Amd.State);
         Assert.False(s.Hub.CanUndo(s.Widget.Game!.Game));
     }
