@@ -30,8 +30,10 @@ jobs:
             out/SHA256.txt
             out/THIRD-PARTY-NOTICES.md
           if-no-files-found: error
+  widget:
+    uses: ./.github/workflows/widget.yml
   publish:
-    needs: build
+    needs: [build, widget]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,7 +42,13 @@ jobs:
         with:
           name: app
           path: out
-      - run: gh release create "$GITHUB_REF_NAME" out/SoraKami.exe out/SHA256.txt out/THIRD-PARTY-NOTICES.md --prerelease --generate-notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: widget-true
+          path: widget
+      # With this name SoraKami looks for it.
+      - run: find widget -name '*.msix' -not -path '*/Dependencies/*' -exec mv {} out/SoraKami.Widget.msix ';' && test -s out/SoraKami.Widget.msix
+      - run: gh release create "$GITHUB_REF_NAME" out/SoraKami.exe out/SoraKami.Widget.msix out/SHA256.txt out/THIRD-PARTY-NOTICES.md --prerelease --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -45,6 +45,45 @@ public sealed class UpdaterTests : InFolder
         }
     }
 
+    private const string Widget = "SoraKami.Widget.msix";
+    private static string WithWidget(string tag, string? digest = null, string? address = null) =>
+        Release(tag, digest, address ?? $"https://github.com/sivvis-coding/sorakami/releases/download/{tag}/{Widget}", name: Widget);
+
+    [Fact]
+    public async Task Brings_the_newest_widget_there_is_though_it_is_not_in_the_last_version()
+    {
+        _hub.Releases = $"[{Release("v0.4.3")},{WithWidget("v0.4.0")},{WithWidget("v0.4.2")}]";
+        List<double> parts = [];
+        var (file, hash) = await Updater(exe: null, current: "9.9.9").BringWidget(parts.Add); // the one of this SoraKami says nothing about it
+        Assert.Equal(New, File.ReadAllBytes(file));
+        Assert.Equal((Hash, 1d), (hash, parts[^1]));
+        Assert.EndsWith("/v0.4.2/" + Widget, _hub.Asked[^1].RequestUri!.ToString());
+        Assert.Empty(_tried); // it is not a program to be opened
+        Assert.Equal("old", File.ReadAllText(_exe));
+    }
+
+    [Fact]
+    public async Task A_widget_from_elsewhere_is_not_there()
+    {
+        const string Said = "No encuentro el widget en la página de SoraKami. Prueba otro día.";
+        foreach (var bad in new[] { Release("v0.4.2"), WithWidget("v0.4.2", digest: ""), WithWidget("v0.4.2", address: "https://example.com/" + Widget), WithWidget("v0.4.2", address: $"https://github.com/sivvis-coding/sorakami/releases/download/v0.4.0/{Widget}") })
+        {
+            _hub.Releases = $"[{bad}]";
+            Assert.Equal(Said, (await Assert.ThrowsAsync<UpdateException>(() => Updater().BringWidget(_ => { }))).Message);
+        }
+        Assert.All(_hub.Asked, a => Assert.Equal("api.github.com", a.RequestUri!.Host));
+    }
+
+    [Fact]
+    public async Task A_widget_that_is_not_whole_is_not_kept()
+    {
+        _hub.Releases = $"[{WithWidget("v0.4.2", digest: "sha256:" + new string('0', 64))}]";
+        Assert.StartsWith("Lo descargado no es lo que esperaba", (await Assert.ThrowsAsync<UpdateException>(() => Updater().BringWidget(_ => { }))).Message);
+        Assert.Empty(Directory.GetFiles(_folder, "*", SearchOption.AllDirectories));
+        _hub.Offline = true;
+        Assert.StartsWith("No he podido buscar el widget.", (await Assert.ThrowsAsync<UpdateException>(() => Updater().BringWidget(_ => { }))).Message);
+    }
+
     [Theory]
     [InlineData("0.1.9", "0.1.10")] // it is not the order of the letters
     [InlineData("0.1.10", null)]

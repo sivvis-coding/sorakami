@@ -23,7 +23,11 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
     [ObservableProperty] public partial string ReportsText { get; private set; } = "";
     [RelayCommand] private void OpenReports() => openReports();
 
-    public void Refresh() => ReportsText = hub.Reports.Pending().Count is > 0 and var noted ? $"Ver los apuntados: {noted}" : "";
+    public void Refresh()
+    {
+        ReportsText = hub.Reports.Pending().Count is > 0 and var noted ? $"Ver los apuntados: {noted}" : "";
+        GameBar.Look();
+    }
     /// <summary>As it is when the player comes in.</summary>
     public void StartOver() { Refresh(); (Choosing, AsksAge, AsksKey, Problems) = (false, false, false, ""); }
 
@@ -163,6 +167,7 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
     }
     [RelayCommand] private void PutIn(Corner corner) => Set(hub.OverGame with { Corner = corner });
 
+    public GameBarModel GameBar => field ??= new(hub, onScreen, () => { if (!FromGameBar) ToggleGameBar(); }, said => Problems = said);
     public bool FromGameBar => _fromGameBar ??= hub.Handheld.OpensFromGameBar;
     private bool? _fromGameBar;
     public string GameBarText => $"Abrirme desde Game Bar: {(FromGameBar ? "sí" : "no")}";
@@ -172,7 +177,7 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
         try
         {
             hub.Handheld.OpensFromGameBar = !FromGameBar;
-            Problems = FromGameBar ? "Hecho: ya no me abrirá." : "Hecho. En Game Bar, elige el widget de SoraKami y pulsa «Abrir SoraKami».";
+            Problems = FromGameBar ? "Hecho: ya no me abrirá." : GameBar.Offers && !GameBar.IsOld ? "Hecho. Falta el widget: pulsa «Instalar el widget de Game Bar»." : "Hecho. En Game Bar, elige el widget de SoraKami y pulsa «Abrir SoraKami».";
         }
         catch (Exception e) when (Trouble.Expected(e)) { Problems = Trouble.Text(e); }
         _fromGameBar = null;

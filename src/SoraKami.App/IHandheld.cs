@@ -55,6 +55,10 @@ public interface IHandheld : IDisposable
     void ShowStartupList();
     /// <inheritdoc cref="PanelLink"/>
     bool OpensFromGameBar { get; set; }
+    /// <inheritdoc cref="GameBarWidget.Installed"/>
+    Version? Widget { get; }
+    /// <inheritdoc cref="GameBarWidget.Install"/>
+    Task<bool> InstallWidget(string package, string sha256);
     bool InXboxMode { get; }
     /// <inheritdoc cref="XboxMode.IsHere"/>
     bool HasXboxMode { get; }
@@ -179,6 +183,8 @@ public sealed class WindowsHandheld : IHandheld
     public void ShowStartupList() => StartWithWindows.ShowList();
     public Task OpenWithWindows(bool on) => StartWithWindows.Set(on);
     public bool OpensFromGameBar { get => PanelLink.Get(); set => PanelLink.Set(value); }
+    public Version? Widget => GameBarWidget.Installed();
+    public Task<bool> InstallWidget(string package, string sha256) => GameBarWidget.Install(package, sha256);
     public bool InXboxMode => XboxMode.IsOn();
     public bool HasXboxMode => XboxMode.IsHere();
     public Updater Updates { get; }

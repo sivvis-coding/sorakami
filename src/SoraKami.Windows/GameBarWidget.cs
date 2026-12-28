@@ -1,0 +1,48 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace SoraKami.Windows;
+
+/// <summary>The buttons for Game Bar, which are a program apart: see widget/ in the repository.</summary>
+public static unsafe partial class GameBarWidget
+{
+    /// <summary>Its name, and what Windows makes of whoever publishes it.</summary>
+    internal const string Family = "SoraKami.Widget_5e8ka2fnwchbw";
+
+    /// <summary>The one that this player has, or null.</summary>
+    public static Version? Installed() => Of(Family).Max();
+
+    internal static Version[] Of(string family)
+    {
+        const int Short = 122; // as it should be, because there is still nowhere to put them
+        uint count = 0, length = 0;
+        if (GetPackagesByPackageFamily(family, ref count, null, ref length, null) != Short) return [];
+        var (names, letters) = (new nint[count], new char[length]);
+        fixed (nint* name = names)
+        fixed (char* letter = letters)
+            return GetPackagesByPackageFamily(family, ref count, name, ref length, letter) != 0 ? [] : [.. names.Select(n => In(new((char*)n))).OfType<Version>()];
+    }
+
+    /// <summary>Name_Version_Machine_Resources_Publisher, as Windows calls each one.</summary>
+    internal static Version? In(string name) => name.Split('_') is [_, var version, ..] && Version.TryParse(version, out var it) ? it : null;
+
+    /// <summary>
+    /// Windows shows its own confirmation, because it carries no signature. If the player says yes with the account of somebody else, it is
+    /// for them that it is installed: whether it is here is what <see cref="Installed"/> says next.
+    /// </summary>
+    /// <returns>False if the player says no, or it fails.</returns>
+    public static Task<bool> Install(string package, string sha256) => Task.Run(() => PowerShell.Run(Order(package, sha256), asAdministrator: true)); // it waits for them
+
+    /// <summary>
+    /// The path may have the name of the player in it, so it goes in letters that mean nothing there. And any program of theirs could change
+    /// the file while they are asked, so it is looked at again once nobody can.
+    /// </summary>
+    internal static string Order(string package, string sha256) =>
+        $"$path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{Convert.ToBase64String(Encoding.UTF8.GetBytes(package))}')); "
+        + "$held = [IO.File]::Open($path, 'Open', 'Read', 'Read'); "
+        + $"if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($held)).Replace('-', '') -ne '{Convert.ToHexString(Convert.FromHexString(sha256))}') {{ exit 2 }}; "
+        + "Add-AppxPackage -Path $path -AllowUnsigned -ForceTargetApplicationShutdown -ErrorAction Stop"; // Game Bar may have the one before open
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetPackagesByPackageFamily(string family, ref uint count, nint* names, ref uint length, char* letters);
+}

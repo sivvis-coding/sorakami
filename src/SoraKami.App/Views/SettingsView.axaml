@@ -26,7 +26,13 @@
             <Button Content="{Binding TalkText}" Classes.chosen="{Binding LearnsTalk}" Command="{Binding ChangeCallCommand}" CommandParameter="{x:Static w:CallFor.Talk}" />
             <Button Content="Quitar el botón de hablar" Command="{Binding ForgetTalkCommand}" IsVisible="{Binding CanForgetTalk}" />
             <Button Content="{Binding GameBarText}" Classes.chosen="{Binding FromGameBar}" Command="{Binding ToggleGameBarCommand}" />
+            <Button Content="{Binding GameBar.InstallText}" Command="{Binding GameBar.InstallCommand}" IsVisible="{Binding GameBar.CanInstall}" />
           </WrapPanel>
+          <ProgressBar Value="{Binding GameBar.Percent}" IsVisible="{Binding GameBar.Busy}" />
+          <StackPanel Spacing="6" IsVisible="{Binding GameBar.CanInstall}">
+            <TextBlock Text="{Binding GameBar.OldText}" IsVisible="{Binding GameBar.IsOld}" TextWrapping="Wrap" />
+            <TextBlock Classes="note" Text="{Binding GameBar.Why}" />
+          </StackPanel>
           <StackPanel Spacing="12" IsVisible="{Binding CallsXboxToo}">
             <TextBlock Text="En el modo Xbox, Vista + Menú también hace de botón Xbox para el juego, y puede abrirse Steam a la vez que yo." />
             <Button Classes="main" Content="{Binding RecommendedText}" Command="{Binding UseRecommendedCommand}" HorizontalAlignment="Left" />

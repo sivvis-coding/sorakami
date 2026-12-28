@@ -16,7 +16,7 @@ A modular monolith in C# / .NET 10: one Windows app, separate modules, games as 
 | `src/SoraKami.Windows` | PresentMon, AMD driver, Steam, gamepad |
 | `src/SoraKami.App` | Screens. The only place where modules meet |
 | `tools/SoraKami.Cli` | `sorakami` command |
-| `widget/` | The buttons of Game Bar that open the panel and Claude. Built apart, by `widget.yml` |
+| `widget/` | The buttons of Game Bar that open the panel and Claude. Built apart, by `widget.yml`, which each release takes it from. Raise its version in `Package.appxmanifest` when it changes, and only then: that is how SoraKami knows that the one the player has is old |
 
 Each module has a short `README.md` with what it offers and what it must not do. Read it before changing the module.
 
@@ -31,7 +31,7 @@ Each module has a short `README.md` with what it offers and what it must not do.
 - Nexus Mods is only asked when the player goes in to look, one page at a time, and SoraKami says its name and version each time, as Nexus wants. Never go through its catalogue by yourself. The last button is the one of its page, and that is where the player presses it, unless they pay for Premium and have connected their account: only then may it be downloaded from here. That key is theirs. It is kept encrypted, sent to `api.nexusmods.com` and to nobody else, and never written in a report, a log or a test. Nexus [puts up with it](https://help.nexusmods.com/article/114-api-acceptable-use-policy) only while SoraKami is being tried out, so it does not go to `main` until Nexus has registered the app.
 - Of mods, apart from what a Premium player presses on Nexus, only the recommended ones are downloaded, when the player presses the button or asks for one by its name, and only from the GitHub or Codeberg of their author, as the game folder says. Nothing goes into the game until they press yes, knowing which one it is and where it comes from. For one of Nexus that press is "Instalar" on its file: it goes in when it arrives, unless there is something to ask, as when it brings code.
 - The microphone is open only while the player talks to it, and what it hears is never kept. Only what they have seen and agreed to publish leaves the machine and, once they have turned the assistant on, what they ask with the lines of `Facts.Of` and `Proposals.Choices` and the ideas they have already seen. What they look at on Nexus Mods goes there, once they go in. If you send more, say so on the screen where they agree, and rename `AssistantChoice.Agreed` so that everybody is asked again.
-- A new version is only downloaded when the player presses the button, and only from the releases of this repository. Asking GitHub which ones there are says nothing about them.
+- A new version, or the widget of Game Bar, is only downloaded when the player presses the button, and only from the releases of this repository. The widget is installed as administrator, so its SHA-256 is looked at again there, with nobody able to change the file. Asking GitHub which ones there are says nothing about them.
 - Claude has no tools and changes nothing. It gets words, never a file: no `@` reaches it, and it runs with `Claude.Quietly`. What it answers is untrusted input too: `Proposals.Read` takes a proposal whole or not at all, and only with what is on the list and allowed by `Advisor`.
 - Talking changes nothing until the player presses a button that says what, except a limit that they have asked for.
 

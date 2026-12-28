@@ -25,6 +25,12 @@
             <Button Classes="main" Content="Actualizar" Command="{Binding InstallCommand}" IsVisible="{Binding !Busy}" HorizontalAlignment="Left" />
           </StackPanel>
         </Border>
+        <Border Classes="card" DataContext="{Binding $parent[Window].((m:MainModel)DataContext).Settings.GameBar}" IsVisible="{Binding IsOld}">
+          <StackPanel Spacing="12">
+            <TextBlock Text="{Binding OldText}" TextWrapping="Wrap" />
+            <Button Content="Actualizarlo en Ajustes" Command="{Binding $parent[Window].((m:MainModel)DataContext).ToSettingsCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
         <TextBlock Text="Aquí salen los juegos que tienes instalados. Los de Steam aparecen solos. Si el tuyo es de otra tienda, ábrelo y añádelo en «Ajustes»." TextWrapping="Wrap" IsVisible="{Binding !Games.Count}" />
         <ItemsControl ItemsSource="{Binding Games}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:Tiles Least="228" Gap="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

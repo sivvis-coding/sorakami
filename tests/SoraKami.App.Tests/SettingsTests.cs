@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Net;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using SoraKami.App.Models;
@@ -95,6 +97,82 @@ public class SettingsTests
         Assert.Equal((true, "Abrirme desde Game Bar: sí"), (s.Handheld.OpensFromGameBar, settings.GameBarText));
         settings.ToggleGameBarCommand.Execute(null);
         Assert.Equal((false, "Abrirme desde Game Bar: no"), (s.Handheld.OpensFromGameBar, settings.GameBarText));
+    }
+
+    private static HttpResponseMessage WidgetPage(HttpRequestMessage asked) => new(HttpStatusCode.OK)
+    {
+        Content = asked.RequestUri!.Host != "api.github.com" ? new ByteArrayContent([1, 2, 3]) : new StringContent($$"""
+            [{"tag_name":"v0.4.2","assets":[{"name":"SoraKami.Widget.msix","size":3,"digest":"sha256:{{Convert.ToHexString(SHA256.HashData([1, 2, 3]))}}",
+            "browser_download_url":"https://github.com/sivvis-coding/sorakami/releases/download/v0.4.2/SoraKami.Widget.msix"}]}]
+            """),
+    };
+    private sealed class Answers(Func<HttpRequestMessage, HttpResponseMessage> how) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage asked, CancellationToken stop) => Task.FromResult(how(asked));
+    }
+
+    [AvaloniaFact]
+    public async Task The_widget_is_put_with_one_button()
+    {
+        using var s = new Stage();
+        s.Handheld.Widget = null;
+        s.Handheld.Updates = new(new(new Answers(WidgetPage)), "0.1.9", null, Path.Combine(s.Root, "update"), _ => Task.FromResult(false));
+        s.Show();
+        s.Main.ToSettingsCommand.Execute(null);
+        s.Settle();
+        var (settings, bar) = (s.Main.Settings, s.Main.Settings.GameBar);
+        Assert.Equal((true, false, "Instalar el widget de Game Bar"), (bar.CanInstall, bar.IsOld, bar.InstallText));
+        s.Shot("settings-widget");
+
+        await bar.InstallCommand.ExecuteAsync(null); // the player says no
+        Assert.Equal(("Windows no ha instalado el widget. Vuelve a pulsar y, cuando te pida permiso, dile que sí.", true, false), (settings.Problems, bar.CanInstall, settings.FromGameBar));
+
+        s.Handheld.Installs = (_, _) => true; // with the account of somebody else
+        await bar.InstallCommand.ExecuteAsync(null);
+        Assert.StartsWith("Windows dice que lo ha instalado, pero aquí no está.", settings.Problems);
+
+        string? put = null;
+        s.Handheld.Installs = (file, hash) =>
+        {
+            Assert.Equal(Convert.FromHexString(hash), SHA256.HashData(File.ReadAllBytes(file)));
+            (put, s.Handheld.Widget) = (file, Facts.Widget);
+            return true;
+        };
+        await bar.InstallCommand.ExecuteAsync(null);
+        s.Settle();
+        Assert.StartsWith("Hecho. Abre Game Bar con el botón Xbox", settings.Problems);
+        Assert.Equal((false, true, false), (bar.Offers, s.Handheld.OpensFromGameBar, File.Exists(put)));
+    }
+
+    [AvaloniaFact]
+    public void An_old_widget_is_told_where_it_is_seen()
+    {
+        using var s = new Stage();
+        s.Handheld.Widget = new(0, 3, 0, 0);
+        s.Show();
+        var bar = s.Main.Settings.GameBar;
+        Assert.Equal((true, $"Tu widget de Game Bar es antiguo: tienes el 0.3.0 y ya hay el {Facts.Widget.ToString(3)}."), (bar.IsOld, bar.OldText));
+        s.Shot("widget-old");
+        s.Tap("Actualizarlo en Ajustes");
+        Assert.Same(s.Main.Settings, s.Main.Screen);
+        s.Shot("settings-widget-old");
+        Assert.Equal("Actualizar el widget de Game Bar", bar.InstallText);
+        s.Handheld.Widget = Facts.Widget; // by hand
+        s.Main.Settings.Refresh();
+        Assert.Equal((false, false), (bar.IsOld, bar.CanInstall));
+    }
+
+    [AvaloniaFact]
+    public void Without_a_connection_the_widget_waits()
+    {
+        using var s = new Stage().Show();
+        s.Handheld.Widget = null;
+        s.Handheld.Updates = new(new(new Answers(_ => throw new HttpRequestException("offline"))), "0.1.9", null, Path.Combine(s.Root, "update"), _ => Task.FromResult(false));
+        var bar = s.Main.Settings.GameBar;
+        bar.Look();
+        bar.InstallCommand.Execute(null);
+        s.Until(() => !bar.Busy);
+        Assert.Equal(("No he podido buscar el widget. Mira la conexión y vuelve a pulsar.", true), (s.Main.Settings.Problems, bar.CanInstall));
     }
 
     [AvaloniaFact]

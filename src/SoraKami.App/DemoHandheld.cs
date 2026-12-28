@@ -151,6 +151,10 @@ public sealed class DemoHandheld : IHandheld
     public Task OpenWithWindows(bool on) { _starts = on || Stuck; return Task.CompletedTask; }
     public void ShowStartupList() => Opened.Add("startup list");
     public bool OpensFromGameBar { get; set; }
+    public Version? Widget { get; set; } = Facts.Widget;
+    /// <summary>What Windows does with it. By itself, nothing.</summary>
+    public Func<string, string, bool> Installs { get; set; } = (_, _) => false;
+    public Task<bool> InstallWidget(string package, string sha256) => Task.FromResult(Installs(package, sha256));
     public bool InXboxMode { get; set; }
     public bool HasXboxMode { get; set; }
     /// <summary>Nothing newer, and nothing to change.</summary>

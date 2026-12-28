@@ -144,6 +144,7 @@ public sealed partial class MainModel : ObservableObject
         Settings = new(hub, Open, () => { ToReports(); _fromSettings = true; }, onScreen);
         Library = new(hub, _pictures, Open, Settings.Quit, onScreen);
         Library.Refresh();
+        Settings.GameBar.Look();
         Screen = Library;
         hub.ActiveChanged += () => onScreen(ActiveChanged);
         hub.GamesChanged += () => onScreen(() => { if (Shown) Library.Refresh(); });
@@ -237,7 +238,11 @@ public sealed partial class MainModel : ObservableObject
         }
         if (!Shown) return;
         Library.Refresh();
-        if (_hub.Active is null) _ = Library.Update.Look();
+        if (_hub.Active is null)
+        {
+            _ = Library.Update.Look();
+            Settings.GameBar.Look();
+        }
         // Opening a game takes you to it; closing it leaves you there, to read how it went.
         if (_hub.Active is { } active && (Screen as GameModel)?.Game.Profile.Id != active.Profile.Id) Open(active, asked: false);
         else if (Screen is GameModel g) 
