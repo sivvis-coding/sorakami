@@ -340,7 +340,7 @@ public sealed class GameHub : IDisposable
             .With(saved.Later).With(saved.Later is null ? null : game.Profile.Settings?.WithEveryChange);
         var stats = session?.Going ?? (Log.Read(game.Profile.Id) is [.., var last] ? last.Stats : FrameStats.Empty);
         return new(game.Profile, stats, driver, agreed, plan, Handheld.Helpers(), Try(() => ModIds(game)) ?? [], own,
-            session?.State.Screen == ScreenMode.Exclusive, session?.Escapes == true);
+            session?.State.Screen == ScreenMode.Exclusive, session?.Escapes == true, saved.Mode);
 
         T? Try<T>(Func<T?> read) where T : class
         {

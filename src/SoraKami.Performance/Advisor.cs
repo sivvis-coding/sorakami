@@ -18,10 +18,11 @@ public sealed record Advice(
 /// <param name="Meanwhile">The game's options until it is closed, when something waits for that.</param>
 /// <param name="Exclusive">It has been seen with the screen for itself.</param>
 /// <param name="Escapes">It has been seen in a window well over our limit.</param>
+/// <param name="Mode">The one the player has picked, as long as nothing has been moved by hand since.</param>
 public sealed record Situation(
     GameProfile Game, FrameStats Stats, DriverState Driver, IReadOnlyDictionary<Option, string> Settings, GamePlan Plan,
     IReadOnlyList<string> Helpers, IReadOnlyList<string> Mods, IReadOnlyDictionary<Option, string>? Meanwhile = null,
-    bool Exclusive = false, bool Escapes = false)
+    bool Exclusive = false, bool Escapes = false, PlayMode? Mode = null)
 {
     /// <summary>FPS the player wants; null means as many as possible.</summary>
     public int? Target => Plan.Target;
@@ -57,7 +58,7 @@ public static class Advisor
             all.AddRange(Recipe(s, what));
             if (what == Symptom.Blurry) all.AddRange(Sharpen(s));
         }
-        all.AddRange(MoreFps(s));
+        all.AddRange(MoreFps(s, asked: symptom == Symptom.Stutter));
         all.AddRange(Screen(s));
         return all;
     }
@@ -263,7 +264,8 @@ public static class Advisor
             yield return new("Activa RIS al 50 %", "Añade nitidez a la imagen ya terminada y casi no cuesta FPS. Si ves bordes blancos, bájalo.", Driver: new(Ris: new(true, 50)));
     }
 
-    private static IEnumerable<Advice> MoreFps(Situation s)
+    /// <param name="asked">The player has said that it does not run well.</param>
+    private static IEnumerable<Advice> MoreFps(Situation s, bool asked)
     {
         if (s.Stats.Frames == 0) yield break;
         bool lossless = s.Helpers.Contains(Helper.LosslessScaling);
@@ -279,7 +281,9 @@ public static class Advisor
                 yield return new("Prueba Lossless Scaling", "Pon el juego en ventana sin bordes a 900p y deja que lo amplíe con FSR. Es de pago, en Steam.");
         }
 
-        foreach (var a in Generation(s)) yield return a;
+        // For the image there are none, and for the FPS they are there already if they are needed: nobody proposes again what a mode has left out.
+        if (asked || s.Mode is null || s.Mode == PlayMode.Performance && !s.Stats.Reaches(Smooth))
+            foreach (var a in Generation(s)) yield return a;
     }
 
     private static IEnumerable<Advice> Generation(Situation s)

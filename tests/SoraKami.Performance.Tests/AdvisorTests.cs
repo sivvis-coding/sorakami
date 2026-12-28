@@ -404,6 +404,44 @@ public class AdvisorTests
         Assert.Equal((60, now.Game.Settings!.Options[Option.FrameGeneration].Off, Proposals.At(Level.High, now)[Option.Shadows]), (what.Plan.Target, what.Set[Option.FrameGeneration], what.Set[Option.Shadows]));
     }
 
+    /// <summary>As it is just after picking a mode: what waits for the game to be closed counts as done.</summary>
+    private static Situation Picked(PlayMode mode, Situation now) => Done(Proposal.For(mode, now, 120), now) with { Mode = mode };
+    private static Situation Done(Proposal what, Situation now) => now with { Plan = what.Plan, Driver = what.Plan.Driver?.Or(now.Driver) ?? now.Driver, Settings = now.Settings.With(what.Set) };
+
+    [Theory]
+    [InlineData(PlayMode.Quality, "nioh-3")] [InlineData(PlayMode.Quality, "stellar-blade")]
+    [InlineData(PlayMode.Performance, "nioh-3")] [InlineData(PlayMode.Performance, "stellar-blade")]
+    public void A_mode_that_has_just_been_picked_is_not_argued_with(PlayMode mode, string id)
+    {
+        var now = Real(id, 70, Limit.Gpu); // enough to make up frames, and it does not need them
+        var then = Picked(mode, now);
+        Assert.DoesNotContain(Advisor.Advise(then, null), a => a.Set?.ContainsKey(Option.FrameGeneration) == true || a.Driver?.Afmf is not null);
+        Assert.Null(Proposal.All(Advisor.Advise(then, null), null, then));
+
+        Assert.Contains(Advisor.Advise(then, Symptom.Stutter), a => a.Set?.ContainsKey(Option.FrameGeneration) == true); // unless the player says that it does not run well
+        Assert.Contains(Advisor.Advise(then with { Mode = null }, null), a => a.Set?.ContainsKey(Option.FrameGeneration) == true); // or has moved something by hand
+    }
+
+    /// <summary>Whatever game folders say, what is recommended after picking a mode is nothing that picking it again would take away.</summary>
+    [Fact]
+    public void No_game_folder_can_argue_with_a_mode()
+    {
+        foreach (var game in Games().Append(Rich).Append(Plain))
+        foreach (var mode in Enum.GetValues<PlayMode>())
+        foreach (var fps in new[] { 25, 45, 70, 118 })
+        foreach (var limit in Enum.GetValues<Limit>())
+        foreach (var afmf in new[] { false, true })
+        {
+            var options = game.Settings?.Options.ToDictionary(o => o.Key, o => o.Value.Values?[^1] ?? $"{o.Value.Max}") ?? [];
+            var put = Picked(mode, At(fps, limit, game, settings: options) with { Driver = Off with { Afmf = new(afmf, 0) } });
+            if (Proposal.All(Advisor.Advise(put, null), null, put) is not { } all) continue;
+            var then = Done(all, put);
+            var again = Picked(mode, then);
+            Assert.All(all.Set.Keys, o => Assert.True(again.Settings[o] == then.Settings[o], $"{game.Name}, {mode}, {fps}: {o}"));
+            Assert.Equal(then.Driver, again.Driver);
+        }
+    }
+
     [Fact]
     public void The_resolution_only_goes_down_as_much_as_each_mode_needs()
     {
