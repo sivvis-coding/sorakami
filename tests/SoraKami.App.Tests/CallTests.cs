@@ -193,6 +193,42 @@ public class CallTests
         Assert.Equal("whole", There(s));
     }
 
+    /// <summary>Who is in front, in turn, and what is done about it: t asks for the controls, g puts Game Bar away.</summary>
+    [AvaloniaTheory]
+    [InlineData("mmmmmmmm", "")] // they stay: nothing to do
+    [InlineData("bbmmmmmmmm", "")] // Game Bar goes by itself
+    [InlineData("bbemmmmmmmm", "t")] // but leaves them to somebody else
+    [InlineData("mmmbbemmmmmmmm", "t")] // even after the panel has had them
+    [InlineData("bbbbbbbbemmmmmmmm", "gt")] // or does not go: once, as the key would open it again
+    [InlineData("eeeeeeeeeeee", "tttttttt")] // Windows does not want to
+    [InlineData("eeeeeeeeeegmmmmmmmm", "ttttttttt")] // until somebody else is there
+    public void What_Game_Bar_opens_asks_for_the_controls_until_they_stay(string front, string done)
+    {
+        using var s = new Stage().ShowWidget();
+        string did = "";
+        char now = ' ';
+        var claim = new Claim { Front = () => now, Handle = _ => 'm', IsGameBar = w => w == 'b', PutGameBarAway = () => did += "g", Take = w => { Assert.Same(s.Panel, w); did += "t"; } };
+        claim.For(s.Panel);
+        foreach (char f in front) { Assert.True(claim.Goes); now = f; claim.Look(); }
+        Assert.Equal((done, !front.EndsWith("mmmmmmmm")), (did, claim.Goes));
+        s.Panel.Leave(); // and then they are for the game
+        claim.Look();
+        Assert.Equal((done, false), (did, claim.Goes));
+    }
+
+    [AvaloniaTheory, InlineData(Comes.Small), InlineData(Comes.Whole)]
+    public void Only_Game_Bar_is_not_trusted_with_the_controls(Comes how)
+    {
+        using var s = Two(how: how);
+        s.Sizes.Call(CallFor.Open);
+        Assert.False(s.Sizes.Claim.Goes);
+        s.Sizes.Call(CallFor.Open);
+        s.Sizes.Bring();
+        Assert.True(s.Sizes.Claim.Goes);
+        for (int i = 0; i <= Claim.Enough; i++) s.Sizes.Claim.Look();
+        Assert.False(s.Sizes.Claim.Goes);
+    }
+
     [AvaloniaFact]
     public void Without_a_game_whoever_talks_goes_back_to_where_they_were()
     {

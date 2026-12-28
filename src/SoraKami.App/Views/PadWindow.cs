@@ -59,6 +59,13 @@ public abstract class PadWindow : Window
         LayoutUpdated += (_, _) => KeepFocus();
     }
 
+    /// <summary>To the front, as far as Windows lets it.</summary>
+    internal void TakeControls()
+    {
+        Activate();
+        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
+    }
+
     internal Func<TimeSpan> Clock { get; set; } = () => Stopwatch.GetElapsedTime(0);
 
     internal void Tick(params IEnumerable<Pad> pressed)

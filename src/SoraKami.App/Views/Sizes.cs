@@ -46,10 +46,12 @@ public sealed class Sizes
     public void Bring()
     {
         // Its game may not have been seen yet. With the whole window and nothing to be beside of, that one is what they are at.
-        if (!_small.IsVisible && (_hub.OverGame.Whole || !Playing && _whole.IsVisible)) { Open(); return; }
+        if (!_small.IsVisible && (_hub.OverGame.Whole || !Playing && _whole.IsVisible)) { Open(); Claim.For(_whole); return; }
         Small(() => _small.Bring(Game));
         Used(whole: false);
+        Claim.For(_small);
     }
+    internal Claim Claim { get; init; } = new();
 
     /// <summary>The panel, or away with it, whatever they have chosen for when they call.</summary>
     public void Toggle() => Small(() => _small.Toggle(FromWhole), _whole is { IsVisible: true, WindowState: not WindowState.Minimized }); // by the clock, whose menu is what is in front
@@ -113,8 +115,7 @@ public sealed class Sizes
     {
         _whole.Show();
         if (_whole.WindowState == WindowState.Minimized) _whole.WindowState = WindowState.Normal;
-        _whole.Activate();
-        if (OperatingSystem.IsWindows() && _whole.TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
+        _whole.TakeControls();
         return true;
     }
 

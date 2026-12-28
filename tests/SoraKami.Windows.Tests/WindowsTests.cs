@@ -202,6 +202,33 @@ public class FrontWindowTests
         static void Attend() => PeekMessageW(new byte[64], 0, 0, 0, Remove);
     }
 
+    [Theory]
+    [InlineData(@"C:\Program Files\WindowsApps\Microsoft.XboxGamingOverlay_7.325.7090.0_x64__8wekyb3d8bbwe\GameBar.exe", true)]
+    [InlineData(@"C:\Program Files\WindowsApps\SoraKami.Widget_0.4.2.0_x64__5e8ka2fnwchbw\SoraKami.Widget.exe", true)]
+    [InlineData(@"C:\Windows\explorer.exe", false), InlineData(@"C:\GameBar\Game.exe", false), InlineData(@"C:\SoraKami\SoraKami.exe", false), InlineData(null, false)]
+    public void Game_Bar_is_known_by_its_program(string? program, bool itIs)
+    {
+        if (OperatingSystem.IsWindows()) Assert.Equal(itIs, FrontWindow.OfGameBar(program)); // elsewhere those are not folders
+    }
+
+    [Fact]
+    public void The_key_that_puts_Game_Bar_away_is_pressed_as_a_person_would()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        const uint WithWindows = 0x8, HotKeyMessage = 0x0312;
+        const int Mine = 77, Remove = 1;
+        const ushort F13 = 0x7C; // another one, which nobody has: that of Game Bar would open it
+        Assert.True(RegisterHotKey(0, Mine, WithWindows, F13));
+        try
+        {
+            FrontWindow.PressWithWindows(F13);
+            Assert.True(SpinWait.SpinUntil(() => PeekMessageW(new byte[64], 0, HotKeyMessage, HotKeyMessage, Remove), TimeSpan.FromSeconds(5)));
+        }
+        finally { UnregisterHotKey(0, Mine); }
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(nint window, int id, uint with, uint key);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint window, int id);
+
     [Fact]
     public void What_is_only_to_be_looked_at_lets_every_click_through_and_is_never_in_front()
     {
