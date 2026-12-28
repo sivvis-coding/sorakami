@@ -424,6 +424,26 @@ public class ScreenTests
         Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en bajo en su menú, si tiene esa opción. Ahora va a 30 FPS.", tab.ModeText);
     }
 
+    /// <summary>As Xbox mode does with whatever comes to the front, 15 to 31 ms after it.</summary>
+    [AvaloniaFact]
+    public async Task The_panel_goes_back_to_its_side_if_it_is_moved_as_it_comes()
+    {
+        using var s = new Stage();
+        s.ShowWidget();
+        var panel = s.Window!;
+        var place = panel.Position;
+        Assert.Equal(panel.Screens.Primary!.Bounds.Right, place.X + (int)Math.Ceiling(panel.Width * panel.Screens.Primary.Scaling));
+        void Moved() { panel.Position = new(405, 0); s.Settle(); }
+        Moved();
+        Assert.Equal(place, panel.Position);
+        await Task.Delay(TimeSpan.FromSeconds(2.1));
+        Moved();
+        Assert.NotEqual(place, panel.Position); // after a while it may be put elsewhere
+        s.Toggle();
+        s.Toggle();
+        Assert.Equal(place, panel.Position);
+    }
+
     [AvaloniaFact]
     public void A_title_screen_says_nothing_of_how_a_mode_goes()
     {

@@ -103,7 +103,7 @@ public sealed class Stage : IDisposable
     public Stage ShowWidget()
     {
         // Never the real windows: whoever runs the tests may be playing.
-        var w = new WidgetWindow { Front = () => Front, IsPutAway = w => (!Game5 || w == 5) && (PutAway || Exclusive && Window?.IsVisible == true), GiveBack = GivenBack.Add, Fold = TimeSpan.FromMilliseconds(1) };
+        var w = new WidgetWindow { Front = () => Front, IsPutAway = w => (!Game5 || w == 5) && (PutAway || Exclusive && Window?.IsVisible == true), GiveBack = GivenBack.Add, Fold = TimeSpan.FromMilliseconds(1), Settling = TimeSpan.FromSeconds(2) };
         w.DataContext = new WidgetModel(Hub, Voice, OnScreen, w.Leave, () => w.Afterwards(() => TimesOpened++)) { Glance = TimeSpan.FromMilliseconds(50) };
         Window = w;
         Widget.Assistant.Blink = TimeSpan.Zero;
