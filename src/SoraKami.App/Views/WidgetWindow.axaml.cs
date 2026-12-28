@@ -85,12 +85,6 @@ public partial class WidgetWindow : PadWindow
         if (!already) DispatcherTimer.RunOnce(() => { if (IsVisible && mine == _times && IsPutAway(_ask?.Invoke() ?? _game)) Model?.PutAway(); }, Fold);
     }
 
-    private void TakeControls()
-    {
-        Activate();
-        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
-    }
-
     /// <summary>Goes away and gives the controls back to the game, unless there is something else to see: a game in exclusive full screen would come out only to go again.</summary>
     public void Leave()
     {

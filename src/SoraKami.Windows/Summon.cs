@@ -151,6 +151,34 @@ public static unsafe partial class FrontWindow
     /// <summary>The program that the player has just opened may come to the front; this lets another one do it instead.</summary>
     public static void LetOthers() { const uint Any = uint.MaxValue; AllowSetForegroundWindow(Any); }
 
+    /// <summary>It is Game Bar, or a widget of those that are in it.</summary>
+    public static bool IsGameBar(nint window)
+    {
+        if (window == 0) return false;
+        GetWindowThreadProcessId(window, out uint process);
+        return OfGameBar(GameWatcher.PathOf((int)process));
+    }
+    internal static bool OfGameBar(string? program) =>
+        Path.GetFileNameWithoutExtension(program) is { } name && (name.Contains("GameBar", StringComparison.OrdinalIgnoreCase) || name.Equals("SoraKami.Widget", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>With its key, as a widget has no way to ask for it. The same key opens it, so first be sure that it is there.</summary>
+    public static void PutGameBarAway() { const ushort G = 0x47; PressWithWindows(G); }
+    internal static void PressWithWindows(ushort key)
+    {
+        const ushort Windows = 0x5B;
+        const uint Up = 2;
+        var keys = stackalloc Key[] { new(Windows), new(key), new(key, Up), new(Windows, Up) };
+        SendInput(4, keys, sizeof(Key));
+    }
+    /// <summary>An INPUT structure of type keyboard.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    private struct Key(ushort key, uint how = 0)
+    {
+        [FieldOffset(0)] public uint Type = 1;
+        [FieldOffset(8)] public ushort Code = key;
+        [FieldOffset(12)] public uint How = how;
+    }
+
     /// <summary>In exclusive full screen, a game puts itself away as soon as something else comes to the front.</summary>
     public static bool IsPutAway(nint window) => window != 0 && IsIconic(window);
 
@@ -209,5 +237,6 @@ public static unsafe partial class FrontWindow
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindowAsync(nint window, int how);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetForegroundWindow(nint window);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool AllowSetForegroundWindow(uint process);
-    [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, byte* inputs, int size);
+    [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, void* inputs, int size);
+    [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint window, out uint process);
 }

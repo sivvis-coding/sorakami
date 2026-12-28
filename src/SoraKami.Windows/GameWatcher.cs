@@ -101,7 +101,7 @@ public static unsafe partial class GameWatcher
     }
 
     // Unlike Process.MainModule, this works for games started as administrator or guarded by anti-cheat.
-    private static string? PathOf(int id)
+    internal static string? PathOf(int id)
     {
         const uint QueryLimited = 0x1000;
         nint h = OpenProcess(QueryLimited, false, (uint)id);
