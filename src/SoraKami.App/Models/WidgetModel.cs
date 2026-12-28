@@ -64,12 +64,16 @@ public sealed partial class WidgetModel : ObservableObject
     }
     /// <summary>It has come to say whether the last change has helped, which is only said once.</summary>
     private bool _news;
-    public void Disappear() { Shown = false; Game = null; Away(); }
+    public void Disappear() { Shown = false; Hides(false); Game = null; Away(); }
     /// <summary>The game has gone because the panel has come: it is in exclusive full screen, where nothing can be over it.</summary>
     public void PutAway()
     {
         if (HasGame && Toast.Length == 0) Say("El juego se ha minimizado porque está en pantalla completa exclusiva. Con «Volver» lo recuperas. Para verme encima, elige «sin bordes» en sus opciones de pantalla.");
     }
+    /// <summary>Whether nobody sees the game while the panel is there.</summary>
+    public void Hides(bool game) => _hub.PanelHides = game;
+    /// <summary>The panel is seen and the gamepad does not get to it.</summary>
+    public void CannotHear() { if (Toast.Length == 0) Say("Toca el panel una vez para usar el mando: Windows no me lo ha dado."); }
     /// <summary>Another window is in front. Nobody is listened to, nor talked to, while looking at something else.</summary>
     public void Away() { Assistant.Leave(); Voice.Leave(); Hearing = false; }
 

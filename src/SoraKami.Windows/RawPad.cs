@@ -13,7 +13,7 @@ internal sealed unsafe partial class RawPad : IDisposable
     private const ushort Desktop = 1, GamepadUsage = 5, Buttons = 9;
     private readonly nint _window;
     // What each one needs to be understood, or null if it is not one of those, and what it had down the last time.
-    private readonly Dictionary<nint, (byte[]? How, ushort Held)> _pads = [];
+    private readonly Dictionary<nint, (byte[]? How, ushort Held, ushort Ways)> _pads = [];
     private readonly Dictionary<nint, byte[]> _last = [];
 
     public RawPad()
@@ -28,6 +28,9 @@ internal sealed unsafe partial class RawPad : IDisposable
 
     internal bool Listens { get; }
 
+    /// <summary>Where the left stick was pushed when it was last asked, as if it were the pad.</summary>
+    public ushort Ways { get; private set; }
+
     /// <summary>What is down now, as XInput would say it.</summary>
     public ushort Held()
     {
@@ -41,16 +44,17 @@ internal sealed unsafe partial class RawPad : IDisposable
         }
         foreach (var (pad, report) in _last)
         {
-            if (!_pads.TryGetValue(pad, out var it)) it = (Describe(pad), 0);
-            _pads[pad] = it with { Held = it.How is { } how ? Read(how, report) : (ushort)0 };
+            if (!_pads.TryGetValue(pad, out var it)) it = (Describe(pad), 0, 0);
+            var (down, ways) = it.How is { } how ? Read(how, report) : default;
+            _pads[pad] = (it.How, down, ways);
         }
         _last.Clear();
-        ushort held = 0;
+        ushort held = Ways = 0;
         foreach (var (pad, it) in _pads)
         {
-            if (it.Held == 0) continue;
+            if ((it.Held | it.Ways) == 0) continue;
             uint size = 0; // unplugged with something down, nobody else may say that it has gone
-            if (GetRawInputDeviceInfoW(pad, Name, null, ref size) == 0) held |= it.Held; else _pads.Remove(pad);
+            if (GetRawInputDeviceInfoW(pad, Name, null, ref size) == 0) { held |= it.Held; Ways |= it.Ways; } else _pads.Remove(pad);
         }
         return held;
     }
@@ -87,10 +91,10 @@ internal sealed unsafe partial class RawPad : IDisposable
         fixed (byte* h = how) return GetRawInputDeviceInfoW(pad, How, h, ref size) == how.Length ? how : null;
     }
 
-    private static ushort Read(byte[] how, byte[] report)
+    private static (ushort Held, ushort Ways) Read(byte[] how, byte[] report)
     {
         const int Done = 0x00110000;
-        const ushort Z = 0x32, Hat = 0x39;
+        const ushort X = 0x30, Y = 0x31, Z = 0x32, Hat = 0x39;
         var down = stackalloc ushort[32];
         uint count = 32;
         fixed (byte* h = how, r = report)
@@ -98,8 +102,9 @@ internal sealed unsafe partial class RawPad : IDisposable
             uint length = (uint)report.Length;
             if (HidP_GetUsages(0, Buttons, 0, down, ref count, h, r, length) != Done) count = 0;
             int hat = HidP_GetUsageValue(0, Desktop, 0, Hat, out uint way, h, r, length) == Done ? (int)way : 0;
-            int z = HidP_GetUsageValue(0, Desktop, 0, Z, out uint both, h, r, length) == Done ? (int)Math.Min(both, 0xFFFF) : Middle;
-            return As(new(down, (int)count), hat, z);
+            return (As(new(down, (int)count), hat, Axis(Z, h, r, length)), Way(Axis(X, h, r, length), Axis(Y, h, r, length)));
+
+            static int Axis(ushort which, byte* h, byte* r, uint length) => HidP_GetUsageValue(0, Desktop, 0, which, out uint at, h, r, length) == Done ? (int)Math.Min(at, 0xFFFF) : Middle;
         }
     }
 
@@ -118,6 +123,13 @@ internal sealed unsafe partial class RawPad : IDisposable
         foreach (var b in buttons) if (b >= 1 && b <= InOrder.Length) held |= InOrder[b - 1];
         if (hat is >= 1 and <= 8) held |= Around[hat - 1];
         return (ushort)held;
+    }
+
+    /// <summary>Both grow to the right and down.</summary>
+    internal static ushort Way(int x, int y)
+    {
+        int ways = y < Middle - Gamepad.StickThreshold ? 0x0001 : y > Middle + Gamepad.StickThreshold ? 0x0002 : 0;
+        return (ushort)(ways | (x < Middle - Gamepad.StickThreshold ? 0x0004 : x > Middle + Gamepad.StickThreshold ? 0x0008 : 0));
     }
 
     public void Dispose() { if (_window != 0) DestroyWindow(_window); }

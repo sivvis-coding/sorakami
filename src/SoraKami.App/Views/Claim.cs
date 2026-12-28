@@ -22,6 +22,7 @@ internal sealed class Claim
     internal Func<nint> Front { get; init; } = () => App.OnWindows ? FrontWindow.Current() : 0;
     internal Func<PadWindow, nint> Handle { get; init; } = w => App.OnWindows && w.TryGetPlatformHandle() is { } me ? me.Handle : 0;
     internal Func<nint, bool> IsGameBar { get; init; } = w => App.OnWindows && FrontWindow.IsGameBar(w);
+    internal Func<nint, bool> IsShell { get; init; } = w => App.OnWindows && FrontWindow.IsShell(w);
     internal Action PutGameBarAway { get; init; } = () => { if (App.OnWindows) FrontWindow.PutGameBarAway(); };
     internal Action<PadWindow> Take { get; init; } = w => w.TakeControls();
 
@@ -52,6 +53,7 @@ internal sealed class Claim
             return;
         }
         if (front != _other) (_other, _tries) = (front, 0);
-        if (_tries++ < Tries) Take(window);
+        // Windows itself may keep them for longer, and there is nobody there that the player has gone to.
+        if (_tries++ < Tries || IsShell(front) && _tries % Tries == 0) Take(window);
     }
 }

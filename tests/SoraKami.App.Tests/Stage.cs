@@ -109,7 +109,7 @@ public sealed class Stage : IDisposable
     {
         if (Window is not null) _others.Add(Window);
         // Never the real windows: whoever runs the tests may be playing.
-        var w = new WidgetWindow { Front = () => Front, IsPutAway = w => (!Game5 || w == 5) && (PutAway || Exclusive && Window?.IsVisible == true), GiveBack = GivenBack.Add, Fold = TimeSpan.FromMilliseconds(1), Settling = TimeSpan.FromSeconds(2) };
+        var w = new WidgetWindow { Raw = () => Overheard, IsHidden = _ => Hidden, IsShell = w => w == Shell, Front = () => Front, IsPutAway = w => (!Game5 || w == 5) && (PutAway || Exclusive && Window?.IsVisible == true), GiveBack = GivenBack.Add, Fold = TimeSpan.FromMilliseconds(1), Settling = TimeSpan.FromSeconds(2) };
         w.DataContext = new WidgetModel(Hub, Voice, OnScreen, w.Leave, () => Sizes.Grow()) { Glance = TimeSpan.FromMilliseconds(50) };
         Window = Panel = w;
         Widget.Assistant.Blink = TimeSpan.Zero;
@@ -125,6 +125,10 @@ public sealed class Stage : IDisposable
     public bool Exclusive;
     /// <summary>The window of the game is the 5, and not the one in front.</summary>
     public bool Game5;
+    /// <summary>In Xbox mode: Windows does not show the game, is itself in front, and this is what the gamepads have down.</summary>
+    public bool Hidden;
+    public const nint Shell = 9;
+    public ushort? Overheard = 0;
     public List<nint> GivenBack { get; } = [];
     /// <summary>The whole window that goes with the panel, out of sight until somebody asks for it.</summary>
     public MainWindow Whole

@@ -216,6 +216,52 @@ public class CallTests
         Assert.Equal((done, false), (did, claim.Goes));
     }
 
+    /// <summary>As measured in Xbox mode: the panel is seen, the game is hidden and what is in front is explorer.</summary>
+    [AvaloniaFact]
+    public void With_the_game_hidden_and_nobody_in_front_the_gamepad_is_for_the_panel()
+    {
+        using var s = new Stage();
+        s.StartGame("Full");
+        s.ShowWidget();
+        const ushort RB = 0x0200;
+        (s.Front, s.Overheard) = (Stage.Shell, RB); // it was already down
+        s.Panel.Look();
+        Assert.False(s.Panel.Overhears); // the game is in sight, and would get it too
+        s.Hidden = true;
+        s.Panel.Look();
+        Assert.True(s.Panel.Overhears);
+        int tab = s.Widget.Tab;
+        s.Panel.Poll();
+        Assert.Equal(tab, s.Widget.Tab);
+        s.Overheard = 0;
+        s.Panel.Poll();
+        s.Overheard = RB;
+        s.Panel.Poll();
+        Assert.NotEqual(tab, s.Widget.Tab);
+        foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
+        for (int i = 0; i < 4; i++) s.Hub.Tick(); // it no longer draws
+        Assert.StartsWith("Windows ha ocultado el juego", s.Widget.Game!.Performance.Detail);
+        s.Front = 7; // the player has gone somewhere
+        s.Panel.Look();
+        Assert.False(s.Panel.Overhears);
+        s.Front = Stage.Shell;
+        s.Panel.Look();
+        s.Panel.Leave();
+        Assert.False(s.Panel.Overhears);
+    }
+
+    [AvaloniaTheory, InlineData(true, null), InlineData(false, 0)]
+    public void If_the_gamepad_cannot_get_to_the_panel_it_says_what_to_do(bool hidden, int? overheard)
+    {
+        using var s = new Stage();
+        s.ShowWidget();
+        (s.Front, s.Hidden, s.Overheard) = (Stage.Shell, hidden, (ushort?)overheard);
+        for (int i = 1; i < WidgetWindow.LooksToTell; i++) s.Panel.Look();
+        Assert.Equal("", s.Widget.Toast);
+        s.Panel.Look();
+        Assert.Equal("Toca el panel una vez para usar el mando: Windows no me lo ha dado.", s.Widget.Toast);
+    }
+
     [AvaloniaTheory, InlineData(Comes.Small), InlineData(Comes.Whole)]
     public void Only_Game_Bar_is_not_trusted_with_the_controls(Comes how)
     {

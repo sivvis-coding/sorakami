@@ -435,7 +435,10 @@ public sealed class GameHub : IDisposable
 
     /// <summary>The panel is over the game, though Windows may say that the game is still in front. One in exclusive full screen has lost it, with
     /// its limit. Any other goes on as it was, and the player may be playing with the panel beside it.</summary>
-    public bool PanelOpen { get; set; }
+    public bool PanelOpen { get; set { field = value; if (value) Session?.Cover(); } }
+
+    /// <summary>With the panel there Windows does not show the game, as in Xbox mode, and after a few seconds it stops by itself.</summary>
+    public bool PanelHides { get; set; }
 
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
     public bool MoreOptions { get; set; }

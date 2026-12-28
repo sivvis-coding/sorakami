@@ -43,20 +43,37 @@ public abstract class PadWindow : Window
 
     protected PadWindow()
     {
-        _padTimer.Tick += (_, _) =>
-        {
-            Tick(App.OnWindows ? _pad.Poll() : []);
-            if (_pad.Scroll != 0) Scroll(_pad.Scroll * 18);
-        };
+        _padTimer.Tick += (_, _) => Poll();
         // The gamepad belongs to the game unless this window is in front.
-        Activated += (_, _) => { _pad.Reset(); _padTimer.Start(); Dispatcher.UIThread.Post(KeepFocus, DispatcherPriority.Background); };
-        Deactivated += (_, _) => _padTimer.Stop();
+        Activated += (_, _) => { Overhears = false; _pad.Reset(); _padTimer.Start(); Dispatcher.UIThread.Post(KeepFocus, DispatcherPriority.Background); };
+        Deactivated += (_, _) => { if (!Overhears) _padTimer.Stop(); };
         AddHandler(KeyDownEvent, Shortcuts, RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, (_, e) => { if (e.Source is Visual v) (LastFocus, _page) = (Center(v), Page(v)); }, RoutingStrategies.Bubble, handledEventsToo: true);
         // A long message at the bottom takes its place from the page, and what was chosen may be right there.
         AddHandler(ScrollViewer.ScrollChangedEvent, (_, e) => { if (e.ViewportDelta.Y < 0) Dispatcher.UIThread.Post(() => (FocusManager?.GetFocusedElement() as Control)?.BringIntoView()); });
         // Lists are rebuilt after each action. Never leave the gamepad without a place to be.
         LayoutUpdated += (_, _) => KeepFocus();
+    }
+
+    internal void Poll()
+    {
+        Tick(Overhears ? _pad.Poll(Raw?.Invoke() ?? 0) : App.OnWindows ? _pad.Poll() : []);
+        if (_pad.Scroll != 0) Scroll(_pad.Scroll * 18);
+    }
+
+    /// <summary>What the gamepads have down, whoever is in front. Null if there is no telling.</summary>
+    internal Func<ushort?>? Raw { get; set; }
+    /// <summary>The gamepad is for this window although it is not in front, because nobody else is.</summary>
+    internal bool Overhears
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            _pad.Reset(); // what is already down is for whoever was there
+            if (value) _padTimer.Start(); else if (!IsActive) _padTimer.Stop();
+        }
     }
 
     /// <summary>To the front, as far as Windows lets it.</summary>

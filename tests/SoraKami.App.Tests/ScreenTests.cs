@@ -178,6 +178,8 @@ public class ScreenTests
         Same("Tu límite de 60 no está puesto");
         fps.PutBackCommand.Execute(null);
         (s.Handheld.Deaf, s.Handheld.Screen, s.Handheld.Capable) = (true, ScreenMode.Window, 110);
+        s.Hub.PanelOpen = false; // with it over the game nobody could say that
+        s.Hub.Session!.Here();
         Play(20);
         Same("Este juego no hace caso al límite");
         Assert.True(whole.IsVisible || width != 0);

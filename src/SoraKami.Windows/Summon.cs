@@ -17,6 +17,8 @@ public sealed unsafe partial class Summon(Func<Calls> with) : IDisposable
     private long _sinceKept;
     private ushort _kept;
     private volatile Action<Call, Chosen>? _learn;
+    private volatile int _overheard = -1;
+    private long _asked;
 
     /// <summary>Raised from another thread.</summary>
     public event Action<CallFor>? Called;
@@ -28,6 +30,10 @@ public sealed unsafe partial class Summon(Func<Calls> with) : IDisposable
     /// <summary>What the player holds or presses next does not call: it is what they want to call with from now on.</summary>
     /// <param name="to">Told once, from another thread. Null to stop listening.</param>
     public void Learn(Action<Call, Chosen>? to) => _learn = to;
+
+    /// <summary>What the gamepads have down, whoever is in front, or null if Windows does not tell. The left stick counts as directions.
+    /// It comes from here because Windows only tells one window of each program.</summary>
+    public ushort? Overheard { get { Volatile.Write(ref _asked, Environment.TickCount64); return _overheard is >= 0 and var held ? (ushort)held : null; } }
 
     private void Watch()
     {
@@ -43,6 +49,7 @@ public sealed unsafe partial class Summon(Func<Calls> with) : IDisposable
         while (!_stop.IsCancellationRequested)
         {
             var (calls, held, now) = (with(), (ushort)(pad.Buttons() | raw.Held()), Environment.TickCount64);
+            if (raw.Listens) _overheard = held | raw.Ways;
             if (held != 0 && !pressing) Heard?.Invoke();
             pressing = held != 0;
             foreach (var what in Both)
@@ -77,7 +84,7 @@ public sealed unsafe partial class Summon(Func<Calls> with) : IDisposable
                 if (learning) (learning, resting) = (false, 0); // they gave up, maybe with something still held
                 else if ((Held(held, now) ?? pressed) is { } what) Called?.Invoke(what);
             }
-            _stop.Token.WaitHandle.WaitOne(50);
+            _stop.Token.WaitHandle.WaitOne(now - Volatile.Read(ref _asked) < 1000 ? 15 : 50); // a quick press must not fall in between
         }
         if (keys) UnregisterHotKey(0, Always);
         foreach (var what in Both) if (on[(int)what].Ours) UnregisterHotKey(0, (int)what);
@@ -179,6 +186,21 @@ public static unsafe partial class FrontWindow
         [FieldOffset(12)] public uint How = how;
     }
 
+    /// <summary>It is of Windows itself, which in Xbox mode keeps the front when a panel comes.</summary>
+    public static bool IsShell(nint window)
+    {
+        if (window == 0) return true; // nobody has it
+        GetWindowThreadProcessId(window, out uint process);
+        return Path.GetFileNameWithoutExtension(GameWatcher.PathOf((int)process))?.Equals("explorer", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    /// <summary>Nobody sees it: it has been put away, or Windows does not show it, as in Xbox mode while something else is in front.</summary>
+    public static bool IsHidden(nint window)
+    {
+        const uint Cloaked = 14;
+        return IsPutAway(window) || window != 0 && DwmGetWindowAttribute(window, Cloaked, out uint why, 4) == 0 && why != 0;
+    }
+
     /// <summary>In exclusive full screen, a game puts itself away as soon as something else comes to the front.</summary>
     public static bool IsPutAway(nint window) => window != 0 && IsIconic(window);
 
@@ -226,6 +248,7 @@ public static unsafe partial class FrontWindow
     }
 
     [LibraryImport("dwmapi.dll")] private static partial int DwmSetWindowAttribute(nint window, uint what, in uint value, uint size);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmGetWindowAttribute(nint window, uint what, out uint value, uint size);
     private struct Rect { public int Left, Top, Right, Bottom; }
     private struct Point { public int X, Y; }
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetLayeredWindowAttributes(nint window, uint colour, byte seen, uint what);

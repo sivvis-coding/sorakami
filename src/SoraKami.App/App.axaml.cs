@@ -73,6 +73,7 @@ public sealed class App : Application
             summon.Heard += () => { if (!model.Settings.HearsOutside) onScreen(() => { if (!widget.IsActive && !window.IsActive) model.Settings.HearsOutside = true; }); };
             _ = Task.Run(() => hub.Watch(stop.Token));
             model.Settings.Learn = summon.Learn;
+            widget.Raw = () => summon.Overheard;
             if (OperatingSystem.IsWindows()) summon.Start();
 
             // Closing the window leaves SoraKami by the clock, or there would be nobody to call from a game.

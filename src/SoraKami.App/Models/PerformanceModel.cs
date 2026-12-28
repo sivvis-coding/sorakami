@@ -409,6 +409,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
             (HasNumbers, Average, Mood) = (false, null, lost is null ? Mood.Asleep : Mood);
             Headline = lost ?? "En pausa";
             Detail = live.Message.Length > 0 ? live.Message
+                : _hub.PanelHides ? "Windows ha ocultado el juego mientras miras este panel, y por eso se ha parado. Con «Volver» sigue donde estaba."
                 : $"El juego está parado o minimizado.{(Session?.Recent(1) is [var before] ? $" Antes iba a {before:0} FPS." : "")} Vuelve a él y sigo midiendo.";
             return;
         }

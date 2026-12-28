@@ -656,6 +656,7 @@ public class GameSessionTests : InFolder
         for (int i = 0; i < 10; i++)
         {
             s.Away();
+            s.Here();
             _amd.Now = _amd.Now with { Cap = None }; // by whoever has a profile for this game
             Play(s, 56, 6);
             Assert.Equal((new Setting(true, 40), true), (_amd.Now.Cap!.Value, s.Limits));
@@ -674,6 +675,7 @@ public class GameSessionTests : InFolder
         _amd.Now = _amd.Now with { Cap = None };
         var s = Session(new(40));
         s.Away();
+        s.Here();
         var theirs = insists ? None : new(true, 90);
         _amd.Now = _amd.Now with { Cap = theirs };
         Play(s, 56, 6);
@@ -681,6 +683,7 @@ public class GameSessionTests : InFolder
         _amd.Now = _amd.Now with { Cap = theirs };
         Play(s, 56, 6);
         s.Away();
+        s.Here();
         Play(s, 56, 11); // nor when they come again
         Assert.Equal((theirs, false), (_amd.Now.Cap!.Value, s.Limits));
         Assert.StartsWith("Otro programa ha cambiado el límite", s.State.Message);
@@ -805,6 +808,21 @@ public class GameSessionTests : InFolder
         Run(115, ScreenMode.Window);
         s.SetPlan(new(60));
         Assert.False(s.Escapes);
+    }
+
+    /// <summary>In Xbox mode the game went on for a while at 57, hidden, with the limit in 40.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void What_a_hidden_game_does_is_not_that_it_ignores_the_limit(bool looked)
+    {
+        var s = Session(new(40));
+        Play(s, 40, 11);
+        s.Cover();
+        if (looked) s.Away();
+        Play(s, 57, 30);
+        Assert.Equal((false, false), (s.State.Ignored, s.State.Doubtful));
+        s.Here();
+        Play(s, 57, 11);
+        Assert.True(s.State.Ignored);
     }
 
     [Fact]
