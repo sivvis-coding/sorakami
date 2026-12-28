@@ -52,7 +52,7 @@ public sealed class Sizes
     }
 
     /// <summary>The panel, or away with it, whatever they have chosen for when they call.</summary>
-    public void Toggle() => Small(() => _small.Toggle(FromWhole));
+    public void Toggle() => Small(() => _small.Toggle(FromWhole), _whole is { IsVisible: true, WindowState: not WindowState.Minimized }); // by the clock, whose menu is what is in front
 
     public void Open()
     {
@@ -90,9 +90,10 @@ public sealed class Sizes
 
     private Func<nint>? FromWhole => _whole.IsActive ? Game : null;
 
-    private void Small(Action come)
+    /// <param name="there">The whole window is where they are, and they go back to it.</param>
+    private void Small(Action come, bool? there = null)
     {
-        bool there = _whole.IsActive;
+        there ??= _whole.IsActive;
         come();
         if (!_small.IsVisible || !_whole.IsVisible) return;
         _whole.Hide(); // the panel is already in front, so nothing else comes out in between
@@ -100,7 +101,7 @@ public sealed class Sizes
         _small.Afterwards(() => // as it was, unless a game has been opened meanwhile
         {
             if (Playing) { _small.GiveBack(Game()); return true; }
-            if (there) return Show();
+            if (there == true) return Show();
             (_whole.ShowActivated, var takes) = (false, _whole.ShowActivated); // it was behind something, or put away
             _whole.Show();
             _whole.ShowActivated = takes;

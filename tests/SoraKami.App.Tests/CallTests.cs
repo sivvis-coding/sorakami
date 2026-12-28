@@ -224,6 +224,18 @@ public class CallTests
     }
 
     [AvaloniaFact]
+    public void From_the_menu_by_the_clock_they_go_back_to_the_window()
+    {
+        using var s = Two(playing: false);
+        s.Whole.ShowActivated = false; // the menu is what is in front
+        s.Whole.Show();
+        s.Sizes.Toggle();
+        Assert.Equal("small", There(s));
+        s.Panel.Leave();
+        Assert.Equal(("whole", true), (There(s), s.Whole.IsActive)); // or the gamepad would not move it
+    }
+
+    [AvaloniaFact]
     public void A_game_opened_while_the_panel_was_there_is_not_covered_by_the_window()
     {
         using var s = Two(playing: false);

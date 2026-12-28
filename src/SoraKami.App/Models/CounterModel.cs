@@ -38,7 +38,13 @@ public sealed partial class CounterModel : ObservableObject
         (_hub, _covered) = (hub, covered);
         hub.Paced += (fps, screen) =>
         {
-            if (hub.OverGame.Counter) onScreen(() => { (_fps, _screen, _told) = (fps, screen, Clock()); Tell(); });
+            if (!hub.OverGame.Counter) return;
+            onScreen(() =>
+            {
+                if (_covered() || !hub.InFront) return; // put away, it does not have the screen as it will when it comes back
+                (_fps, _screen, _told) = (fps, screen, Clock());
+                Tell();
+            });
         };
         hub.ActiveChanged += () => onScreen(Again);
         hub.OverGameChanged += () => onScreen(() => { if (Looks) Changed?.Invoke(); else Again(); });

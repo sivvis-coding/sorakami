@@ -102,6 +102,23 @@ public sealed class CounterTests : IDisposable
         Assert.Equal(("–", "/ 60", false), (_model.Fps, _model.Limit, _model.Short));
     }
 
+    [AvaloniaFact]
+    public void What_is_measured_with_the_panel_there_says_nothing_of_the_screen()
+    {
+        On();
+        _s.Handheld.Screen = ScreenMode.Exclusive;
+        _s.StartGame("Full");
+        Measure();
+        _covered = true; // the game has put itself away, and some go on drawing
+        _s.Handheld.Screen = ScreenMode.Window;
+        Measure();
+        _covered = false;
+        _window.Look();
+        Assert.False(_window.IsVisible);
+        Measure(); // now it is really so
+        Assert.True(_window.IsVisible);
+    }
+
     private void Shot(string name)
     {
         _window.Look();
