@@ -18,9 +18,42 @@ public class TargetKeeperTests
     public void Drops_60_to_40_to_30_when_the_game_cannot_hold_and_stops_there()
     {
         var k = new TargetKeeper(60);
-        Assert.Equal(40, Repeat(k, Going(48, 48), 3).Cap);
-        Assert.Equal(30, Repeat(k, Going(33, 33), 3).Cap);
+        Assert.Equal(40, Repeat(k, Going(47, 47), 3).Cap);
+        Assert.Equal(30, Repeat(k, Going(31, 31), 3).Cap);
         Assert.Equal(KeeperAction.None, Repeat(k, Going(22, 22), 50).Action);
+    }
+
+    /// <summary>At 55 the player hardly sees it, and 40 they do.</summary>
+    [Fact]
+    public void What_nearly_gets_there_is_given_half_a_minute()
+    {
+        var k = new TargetKeeper(60);
+        for (int i = 0; i < 20; i++)
+        {
+            Assert.Equal(KeeperAction.None, Repeat(k, Going(54, 54), 5).Action); // a heavy place
+            Assert.Equal(KeeperAction.None, k.Observe(Going(60, 66)).Action);
+        }
+        Assert.Equal(40, Repeat(k, Going(54, 54), 6).Cap);
+    }
+
+    [Fact]
+    public void A_stop_with_power_to_spare_is_not_mended_with_a_lower_limit()
+    {
+        static FrameStats Stops(double fps, double capable) => Going(fps, capable) with { Low1Fps = 20 };
+        var k = new TargetKeeper(60);
+        Assert.Equal(KeeperAction.None, Repeat(k, Stops(59, 80), 50).Action);
+        Assert.Equal(40, Repeat(k, Stops(57, 60), 6).Cap); // there is nothing to spare: with 40 it may be even
+        Assert.Equal(60, Repeat(k, Stops(40, 80), 3).Cap); // nor does it hold it down
+    }
+
+    [Fact]
+    public void One_that_goes_up_to_come_down_a_few_minutes_later_waits_longer_too()
+    {
+        var k = new TargetKeeper(60);
+        int moves = 0;
+        for (int i = 0; i < 12 * 60; i++) // an hour, with a heavy place every four minutes
+            if (k.Observe(i % 48 < 12 ? Going(Math.Min(k.Cap!.Value, 46), 46) : Going(k.Cap!.Value, 75)).Action != KeeperAction.None) moves++;
+        Assert.InRange(moves, 2, 14); // before it was twice each time: 30
     }
 
     [Fact]
@@ -35,7 +68,7 @@ public class TargetKeeperTests
     public void Goes_back_up_only_with_clear_room_and_never_past_the_choice()
     {
         var k = new TargetKeeper(60);
-        Repeat(k, Going(48, 48), 3);
+        Repeat(k, Going(47, 47), 3);
         Assert.Equal(KeeperAction.None, Repeat(k, Going(40, 62), 50).Action); // 62 is not enough room for 60
         Assert.Equal(60, Repeat(k, Going(40, 80), 50).Cap);
         Assert.Equal(KeeperAction.None, Repeat(k, Going(60, 200), 50).Action);
@@ -46,9 +79,9 @@ public class TargetKeeperTests
     {
         var k = new TargetKeeper(60);
         int WindowsToRaise() { int n = 1; while (k.Observe(Going(40, 80)).Action != KeeperAction.Raise) n++; return n; }
-        Repeat(k, Going(48, 48), 3);
+        Repeat(k, Going(47, 47), 3);
         int first = WindowsToRaise();
-        Repeat(k, Going(48, 48), 3);
+        Repeat(k, Going(47, 47), 3);
         Assert.True(WindowsToRaise() > first);
     }
 
@@ -80,7 +113,7 @@ public class TargetKeeperTests
     public void From_120_it_goes_straight_to_what_the_game_holds(double fps, int expected)
     {
         var k = new TargetKeeper(120);
-        Assert.Equal(expected, Repeat(k, Going(fps, fps), 3).Cap);
+        Assert.Equal(expected, Repeat(k, Going(fps, fps), 6).Cap);
         Assert.Equal(KeeperAction.None, Repeat(k, Going(expected, fps), 50).Action);
     }
 

@@ -617,7 +617,7 @@ public class HubTests
         using var s = Playing();
         var game = Full(s.Hub);
         s.Hub.SetPlan(game, new(60));
-        Play(s, 210); // it comes down to 40
+        Play(s, 225); // it comes down to 40
         Agree(s, ("para", "fluidez"), ("ris", "50"));
         Play(s, 190);
         Assert.Equal("No noto diferencia", s.Hub.Judge(game)?.Title);
