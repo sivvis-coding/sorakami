@@ -60,7 +60,7 @@ public class SettingsTests
         s.Hub.Note("Dos.", []);
         s.Main.ToSettingsCommand.Execute(null);
         s.Press(Pad.B);
-        Assert.Equal("2 fallos apuntados", s.Main.Library.Waiting);
+        Assert.Equal("2 cosas apuntadas", s.Main.Library.Waiting);
         s.Shot("library-noted");
         s.Main.ToSettingsCommand.Execute(null);
         s.Settle();

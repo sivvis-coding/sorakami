@@ -39,6 +39,8 @@ public interface IHandheld : IDisposable
     IReadOnlyList<string> Helpers();
     int RefreshHz();
     bool OnBattery { get; }
+    /// <summary>The one of Windows, as in <see cref="Conditions.PowerMode"/>.</summary>
+    string PowerMode { get; }
     /// <inheritdoc cref="Machine.HasBattery"/>
     bool HasBattery { get; }
     Permission Permission();
@@ -160,6 +162,7 @@ public sealed class WindowsHandheld : IHandheld
     public IReadOnlyList<string> Helpers() => Machine.Helpers();
     public int RefreshHz() => Machine.RefreshHz();
     public bool OnBattery => Machine.OnBattery;
+    public string PowerMode => Machine.PowerMode();
     public bool HasBattery => Machine.HasBattery;
     public Permission Permission() => _permission.State();
     public Task<bool> Grant() => _permission.Grant();

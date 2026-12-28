@@ -11,9 +11,9 @@ Turns frames into decisions: how the game runs, what limits it, which cap it can
 
 ## When the limit moves by itself
 
-With «Automático», `TargetKeeper` lowers it to the next even step when the game cannot hold the one chosen: after 15 seconds far from it, or half a minute when it nearly gets there. A stop with power to spare does not lower it, because the game would stop with any limit. It goes back up when there is clear room, and each time that this does not last it waits longer. The 15 and 30 seconds are chosen, not measured: **still to be tried on the handheld.**
+With «Automático», `TargetKeeper` lowers it to the next even step when the game cannot hold the one chosen: after 15 seconds far from it, or half a minute when it nearly gets there. A stop with power to spare does not lower it, because the game would stop with any limit. It goes back up when there is clear room, and each time that this does not last it waits longer. After a loading screen it goes back at once to where it was. The 15 and 30 seconds are chosen, not measured: **still to be tried on the handheld.**
 
-As the game opens, the options that another program has put back are sent once more, and only then. A limit that is not ours is left alone.
+As the game opens, the options that another program has put back are sent once more. Later, only those that the plan has turned off, and once each time that the player comes to the game: the profiles of other programs turn them on again minutes after that. The player is told, and if they change them again they stay. A limit that is not ours is left alone.
 
 ## The limit of the driver does not hold every game
 

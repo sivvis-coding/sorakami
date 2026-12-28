@@ -462,7 +462,7 @@ public sealed class GameHub : IDisposable
             saved = saved with { Plan = now.Plan, Trial = saved.Trial is { } trial ? trial with { OldPlan = trial.OldPlan.Without(theirs) } : null };
             // Something else that nobody could judge is going to change with it.
             bool mixed = saved is { Later: not null, Trial: null } || saved.Restore && proposal.Set.Count > 0;
-            bool pace = mode is null && proposal.Plan.Driver == saved.Plan.Driver && Conditions.Heavy(proposal.Set).Count == 0; // it looks as it did
+            bool pace = mode is null && proposal.Plan.Driver == saved.Plan.Driver && Conditions.Heavy(game.Profile, proposal.Set) is null; // it looks as it did
             var then = saved with
             {
                 Plan = proposal.Plan,
@@ -759,7 +759,7 @@ public sealed class GameHub : IDisposable
         // They were left as they had to be before it opened.
         var mode = Saved(id) is { Later: null, Restore: false } saved ? saved.Mode : null;
         IReadOnlyDictionary<Option, string>? graphics = null;
-        try { if (SettingsOf(running.Game) is { } settings) graphics = Conditions.Heavy(settings.Read()); }
+        try { if (SettingsOf(running.Game) is { } settings) graphics = Conditions.Heavy(running.Game.Profile, settings.Read()); }
         catch (Exception e) when (Trouble.Expected(e)) { } // it is only compared with those of which nobody knows either
         var session = new GameSession(id, Saved(id).Plan, Handheld.Driver, Log, () => Handheld.Now(mods, running.Game.Build) with { ModsByHand = byHand, Mode = mode, Graphics = graphics }, Handheld.RefreshHz(),
             Handheld.Power, Saved(id).Enough is { } enough ? (enough.Fps, enough.Watts) : null);

@@ -11,8 +11,7 @@ public static partial class Dictation
     {
         if (Order().Match(words) is not { Success: true } said) return null;
         var text = Manners().Replace(said.Groups["text"].Value, "").Trim();
-        bool idea = said.Groups["what"].Value.ToLowerInvariant() is ['s', ..] or ['i', ..] or ['m', ..];
-        return (idea ? ReportKind.Idea : ReportKind.Bug, text.Any(char.IsLetterOrDigit) ? char.ToUpper(text[0]) + text[1..] : "");
+        return (said.Groups["idea"].Success ? ReportKind.Idea : ReportKind.Bug, text.Any(char.IsLetterOrDigit) ? char.ToUpper(text[0]) + text[1..] : "");
     }
 
     // It has to begin like that: "no apuntes un fallo" and "¿dónde se apunta un fallo?" are something else.
@@ -20,7 +19,7 @@ public static partial class Dictation
         ^\W*(?:(?:oye|vale|venga|bueno|por\ favor|quiero|puedes|podr[ií]as)\W+)*
         (?:ap[uú]nt|an[oó]t)(?:a|ar|ame|arme|alo|ate)\s+
         (?:como\s+)?(?:una?\s+|est[ea]\s+|otr[oa]\s+)?
-        (?<what>fa(?:ll|y)o|error|bug|problema|sugerencia|idea|mejora)\b
+        (?:fa(?:ll|y)o|error|bug|problema|(?<idea>sugerencia|idea|mejora))\b
         [\s.,:;?!]*(?:de\s+que\s+|que\s+)?(?<text>.*)$
         """, RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace | RegexOptions.Singleline)]
     private static partial Regex Order();

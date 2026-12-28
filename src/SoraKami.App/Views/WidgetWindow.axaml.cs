@@ -28,7 +28,7 @@ public partial class WidgetWindow : PadWindow
 
     private readonly DispatcherTimer _looks = new() { Interval = TimeSpan.FromSeconds(.25) };
     private int _untold, _seen;
-    private bool _hidden;
+    private nint _under; // the window of the game, the last time that it was looked for
 
     public WidgetWindow()
     {
@@ -85,7 +85,7 @@ public partial class WidgetWindow : PadWindow
         bool already = IsPutAway(_game);
         Show();
         TakeControls();
-        (_untold, _seen, _hidden) = (0, 0, false);
+        (_untold, _seen, _under) = (0, 0, _game);
         _looks.Start();
         int mine = ++_times;
         // In Xbox mode something puts in the middle whatever comes to the front, some 30 ms later. If it insisted, it would have it.
@@ -99,10 +99,13 @@ public partial class WidgetWindow : PadWindow
     internal void Look()
     {
         if (!IsVisible) return;
-        bool nobody = IsShell(Front());
-        // With the panel in front it changes nothing for the gamepad, and asking for the window of a game takes a while.
-        bool hidden = nobody || _seen++ % 8 == 0 ? _hidden = IsHidden(_ask?.Invoke() ?? _game) : _hidden;
+        nint front = Front();
+        bool nobody = IsShell(front);
+        if (_seen++ % 8 == 0) _under = _ask?.Invoke() ?? _game; // looking for it takes a while
+        bool hidden = IsHidden(_under);
         Model?.Hides(hidden);
+        // The panel was never in front, so nothing else tells that the player has gone to another window, and the microphone may be open.
+        if (Overhears && !nobody && front != 0 && front != TryGetPlatformHandle()?.Handle) Model?.Away();
         Overhears = nobody && hidden && Raw?.Invoke() is not null;
         if (!nobody || Overhears) _untold = 0;
         else if (++_untold == LooksToTell) Model?.CannotHear();

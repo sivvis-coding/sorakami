@@ -6,6 +6,12 @@ namespace SoraKami.Reports;
 /// <summary>Something that goes wrong, or something that could be better.</summary>
 public enum ReportKind { Bug, Idea }
 
+public static class ReportKinds
+{
+    /// <summary>For the player.</summary>
+    public static string Name(this ReportKind kind) => kind == ReportKind.Idea ? "sugerencia" : "fallo";
+}
+
 /// <summary>Something for whoever makes SoraKami, as the player told it.</summary>
 /// <param name="Facts">What the machine was doing then, in lines ready to read.</param>
 /// <param name="Tried">When it was first sent. Written down before sending it, because the answer may never come back.</param>
@@ -26,7 +32,7 @@ public sealed record Report(string Id, DateTimeOffset When, string Text, IReadOn
     }
 
     /// <summary>What goes with the text, a line each. Which kind it is comes first: GitHub drops the label if whoever publishes it cannot put them.</summary>
-    [JsonIgnore] public IReadOnlyList<string> Lines => [$"Tipo: {(Kind == ReportKind.Idea ? "sugerencia" : "fallo")}", .. Facts];
+    [JsonIgnore] public IReadOnlyList<string> Lines => [$"Tipo: {Kind.Name()}", .. Facts];
 
     /// <summary>Exactly what is published. GitHub shows the facts as they are, without giving a meaning to any sign.</summary>
     [JsonIgnore] public string Body => $"{Text.Trim()}\n\n```text\n{string.Join('\n', Lines).Replace("```", "'''")}\n```\n\n{Mark}\n";

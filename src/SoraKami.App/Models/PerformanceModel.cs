@@ -315,12 +315,15 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
         return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now) && HasItsLimit, _hub.Saved(_game.Profile.Id).Low, own) : Proposal.For(mode, now, hz, own);
     }
     /// <summary>The limit is the one of the mode. If they have picked another, picking the mode again only brings it back.</summary>
-    private bool HasItsLimit => _hub.Saved(_game.Profile.Id).Mode is { } mode && Plan.Target == Proposal.LimitOf(mode, _hub.Handheld.RefreshHz());
+    private bool HasItsLimit => _hub.Saved(_game.Profile.Id).Mode is { } mode && Proposal.LimitOf(mode, _hub.Handheld.RefreshHz()) is var its
+        && (Plan.Target == its || mode == PlayMode.Performance && Plan.Target > its); // the screen may show fewer now, as on battery, and nobody has picked that
 
-    private double? _expected;
+    private double? _expected; // from other days
+    private bool _now; // what is measured today says it better
     /// <summary>How fast it will go, or that nobody knows yet.</summary>
-    public string PaceText => Session?.State is { Stats.Frames: > 0, Cap: { } cap, Plan: { Auto: true, Target: { } wanted } } && cap < wanted ? $"Automático lo ha bajado a {cap}: es lo que aguanta en esta zona."
-        : (_expected, Plan.Target) switch
+    public string PaceText => Session is { Failed: null, State: { Ours: false, Cap: { } other } } ? $"Hay un límite de {other} FPS puesto fuera de SoraKami."
+        : Session?.State is { Ours: true, Cap: { } cap, Plan: { Auto: true, Target: { } wanted } } && cap < wanted ? $"Automático lo ha bajado a {cap}: es lo que aguanta en esta zona."
+        : (_now && Session is { State.Watts: null, Going: { Frames: > 0, CapableFps: > 0 and var can } } ? can : _expected, Plan.Target) switch
         {
             (null, _) => "Aún no sé a cuántos FPS irá.",
             ({ } fps, null) => $"Irá a unos {fps:0} FPS.",
@@ -350,8 +353,10 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     {
         var saved = _hub.Saved(_game.Profile.Id);
         // While something waits for the game to be closed, what it does now says nothing of what comes.
-        _expected = Session is { State: { Stats.Frames: > 0, Watts: null } } && saved is { Later: null, Restore: false } ? now.Stats.CapableFps is > 0 and var can ? can : null
-            : Diagnosis.Expected(_hub.Log.Read(_game.Profile.Id), _hub.SettingsOf(_game) is null ? null : Conditions.Heavy(now.Settings), now.Driver, _hub.Handheld.OnBattery);
+        // Nor what it did before the player went to its menu, as the mode asks when nobody else can change them.
+        var graphics = Conditions.Heavy(_game.Profile, now.Settings);
+        _now = saved is { Later: null, Restore: false } && (graphics is not null || saved.Since is not { } since || Session?.Began > since);
+        _expected = Diagnosis.Expected(_hub.Log.Read(_game.Profile.Id), new(_hub.Handheld.OnBattery, _hub.Handheld.PowerMode, "?", null, false, 0, now.Driver, now.Helpers, [], null, Mode: saved.Mode, Graphics: graphics));
         bool known = Proposals.HasLevels(now);
         var better = saved.Mode is not { } wanted ? null
             : _game.Profile.Recipes.GetValueOrDefault(wanted == PlayMode.Quality ? Games.Symptom.Blurry : Games.Symptom.Stutter)?.Select(r => r.Mod).FirstOrDefault(m => m is not null);
@@ -362,7 +367,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
             null => "Elige uno y yo me encargo del resto.",
             _ when saved.Later is not null && Session is not null => "Los FPS, ya. Los gráficos cambian en cuanto cierres el juego.",
             // That stays for as long as it is in their hands. Measured or not, it takes as many lines.
-            { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : isShort || saved.Low ? "bajo" : "medio")} en su menú, si tiene esa opción. "
+            { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : isShort && HasItsLimit || saved.Low ? "bajo" : "medio")} en su menú, si tiene esa opción. "
                 + (untold ? "De los FPS me encargo yo." : $"Ahora va a {now.Stats.AvgFps:0} FPS."),
             { } mode when !HasItsLimit && NameOf(mode) is var called => $"{called}, {(Plan.Target is { } fps ? $"a {fps} FPS" : "sin límite")}. Pulsa {called} otra vez para volver a {Proposal.LimitOf(mode, _hub.Handheld.RefreshHz())}.",
             _ when untold => "Listo. Juega un rato y te digo cómo va.",

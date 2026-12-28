@@ -413,6 +413,52 @@ public class ScreenTests
         Assert.Equal((true, true, graphics), (tab.IsPerformance, tab.IsMost, File.ReadAllText(s.SettingsPath)));
     }
 
+    /// <summary>The first day with a game, and with it open.</summary>
+    [AvaloniaFact]
+    public void Picking_another_limit_does_not_forget_what_has_been_measured()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Hub.SetPlan(s.Hub.Games[0], new(60));
+        s.StartGame("Full");
+        s.Handheld.Capable = 90;
+        foreach (var f in s.Handheld.Play(200)) s.Hub.Session!.Add(f);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        Assert.Equal("Irá a unos 60 FPS.", tab.PaceText);
+        tab.PickCommand.Execute("40");
+        Assert.Equal("Irá a unos 40 FPS.", tab.PaceText);
+    }
+
+    [AvaloniaFact]
+    public void The_limit_of_another_program_is_not_what_the_game_holds()
+    {
+        using var s = new Stage([Pretty]);
+        s.Hub.SetPlan(s.Hub.Games[0], new(60, Auto: true));
+        s.StartGame("Full");
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Cap = new(true, 45) };
+        foreach (var f in s.Handheld.Play(12)) s.Hub.Session!.Add(f);
+        s.Show().Press(Pad.A);
+        Assert.Equal("Hay un límite de 45 FPS puesto fuera de SoraKami.", s.Game.Performance.PaceText);
+    }
+
+    /// <summary>The handheld may lower it to save battery.</summary>
+    [AvaloniaFact]
+    public void A_screen_that_shows_fewer_is_not_another_limit_that_the_player_has_picked()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute("Performance");
+        s.Hub.Tick();
+        s.Handheld.Hz = 60;
+        tab.Refresh();
+        Assert.Equal("Listo. Juega un rato y te digo cómo va.", tab.ModeText);
+        tab.PickCommand.Execute("40");
+        Assert.Equal("Rendimiento, a 40 FPS. Pulsa Rendimiento otra vez para volver a 60.", tab.ModeText);
+    }
+
     [AvaloniaFact]
     public void Before_playing_it_says_how_fast_it_will_go()
     {
@@ -482,6 +528,9 @@ public class ScreenTests
         tab.PlayCommand.Execute("Performance");
         Played(30);
         Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en bajo en su menú, si tiene esa opción. Ahora va a 30 FPS.", tab.ModeText);
+        tab.PickCommand.Execute("40");
+        Played(40); // it is what they have asked for
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en medio en su menú, si tiene esa opción. Ahora va a 40 FPS.", tab.ModeText);
     }
 
     /// <summary>As Xbox mode does with whatever comes to the front, 15 to 31 ms after it.</summary>

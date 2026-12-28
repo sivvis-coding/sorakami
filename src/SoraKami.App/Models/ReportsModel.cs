@@ -55,7 +55,7 @@ public sealed partial class ReportsModel : ObservableObject
         set { if (Selected is { } row && value.Trim() is { Length: > 0 } text && text != Text) Correct(row.Report with { Text = text }); else OnPropertyChanged(); }
     }
 
-    public string KindText => Selected?.Report.Kind == ReportKind.Idea ? "Es un fallo" : "Es una sugerencia";
+    public string KindText => Selected?.Report.Kind == ReportKind.Idea ? "Cambiar a fallo" : "Cambiar a sugerencia";
     [RelayCommand] private void ChangeKind() { if (CanAct && Selected!.Report is var report) Correct(report with { Kind = report.Kind == ReportKind.Idea ? ReportKind.Bug : ReportKind.Idea }); }
 
     // What there is to press.
@@ -121,7 +121,7 @@ public sealed partial class ReportsModel : ObservableObject
         if (!CanAct) return;
         var report = Selected!.Report;
         Doing = Doing.Talking;
-        var words = await Voice.Listen(report.Kind == ReportKind.Idea ? "¿Cuál es tu idea?" : "¿Qué ha fallado?", $"Lo que digas ahora sustituye a «{Title}».", TimeSpan.FromSeconds(2));
+        var words = await Voice.Listen(ListenModel.Ask(report.Kind), $"Lo que digas ahora sustituye a «{Title}».", TimeSpan.FromSeconds(2));
         Voice.Free(); // this window may stay open for hours, and what understands speech takes a lot of memory
         Doing = Doing.Nothing;
         if (words is not null) Correct(report with { Text = words });

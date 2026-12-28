@@ -197,15 +197,15 @@ public sealed partial class AssistantModel : ObservableObject
     private async Task Dictate(ReportKind kind, string text, CancellationToken stop)
     {
         var facts = Task.Run(() => Facts.Now(_hub)); // how things are now, not when they say yes
-        var (title, ask, asWhat) = kind == ReportKind.Idea ? ("Apuntar una sugerencia", "¿Cuál es tu idea?", "sugerencia") : ("Apuntar un fallo", "¿Qué ha fallado?", "fallo");
+        var title = kind == ReportKind.Idea ? "Apuntar una sugerencia" : "Apuntar un fallo";
         if (text.Length == 0)
         {
-            if (await _hear(ask, "Cuéntamelo. Después te enseño lo que voy a apuntar.", TimeSpan.FromSeconds(2)) is not { } said || stop.IsCancellationRequested) return;
+            if (await _hear(ListenModel.Ask(kind), "Cuéntamelo. Después te enseño lo que voy a apuntar.", TimeSpan.FromSeconds(2)) is not { } said || stop.IsCancellationRequested) return;
             text = said;
         }
         text = _hub.Reports.Clean(text);
         bool keeping = false;
-        _ = Tell(new(title, $"«{text}»\n\n¿Lo apunto como {asWhat}? Se queda en esta consola, con los datos de cómo va el juego. No se publica nada.",
+        _ = Tell(new(title, $"«{text}»\n\n¿Lo apunto como {kind.Name()}? Se queda en esta consola, con los datos de cómo va el juego. No se publica nada.",
             new("Apuntar", Keep), new("Decirlo otra vez", Again), new("No", () => Tell(null))));
 
         async Task Keep()

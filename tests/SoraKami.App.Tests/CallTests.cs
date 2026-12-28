@@ -250,6 +250,27 @@ public class CallTests
         Assert.False(s.Panel.Overhears);
     }
 
+    /// <summary>The panel was never in front, so Windows does not say that it no longer is.</summary>
+    [AvaloniaFact]
+    public void Nobody_is_listened_to_once_the_player_goes_to_another_window()
+    {
+        using var s = new Stage();
+        s.StartGame("Full");
+        s.ShowWidget();
+        (s.Front, s.Hidden) = (Stage.Shell, true);
+        s.Panel.Look();
+        s.Handheld.Voice.Speed = 5;
+        s.Press(Pad.Y);
+        s.Until(() => s.Handheld.Voice.IsOpen);
+        s.Panel.Look();
+        Assert.True(s.Widget.Hearing);
+        s.Front = 7;
+        s.Panel.Look();
+        Assert.False(s.Widget.Hearing);
+        s.Until(() => !s.Handheld.Voice.IsOpen);
+        Assert.Empty(s.Hub.Reports.Pending());
+    }
+
     [AvaloniaTheory, InlineData(true, null), InlineData(false, 0)]
     public void If_the_gamepad_cannot_get_to_the_panel_it_says_what_to_do(bool hidden, int? overheard)
     {

@@ -53,7 +53,7 @@ public static partial class Machine
         return EnumDisplaySettingsW(null, Current, mode) && *(uint*)(mode + 184) is > 1 and <= 500 and var hz ? (int)hz : 120;
     }
 
-    private static string PowerMode() => PowerGetEffectiveOverlayScheme(out var id) != 0 ? "?" : id.ToString() switch
+    public static string PowerMode() => PowerGetEffectiveOverlayScheme(out var id) != 0 ? "?" : id.ToString() switch
     {
         "961cc777-2547-4f9d-8174-7d86181b8a7a" => "Mejor eficiencia",
         "00000000-0000-0000-0000-000000000000" => "Equilibrado",

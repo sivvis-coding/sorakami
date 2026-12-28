@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SoraKami.Reports;
 
 namespace SoraKami.App.Models;
 
@@ -134,7 +135,7 @@ public sealed partial class WidgetModel : ObservableObject
         var facts = Task.Run(() => Facts.Now(_hub)); // how things are now, not when the words are ready
         try
         {
-            if (await Voice.Listen("¿Qué ha fallado?", "Cuéntamelo. Cuando te calles lo apunto y vuelves a lo tuyo.", TimeSpan.FromSeconds(2)) is not { } words) return;
+            if (await Voice.Listen(ListenModel.Ask(ReportKind.Bug), "Cuéntamelo. Cuando te calles lo apunto y vuelves a lo tuyo.", TimeSpan.FromSeconds(2)) is not { } words) return;
             await Task.Run(async () => _hub.Note(words, await facts));
             if (here() && await Voice.Tell("Apuntado", $"«{words}»", BackText, Glance)) _hide();
         }

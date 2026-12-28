@@ -118,13 +118,6 @@ public abstract class PadWindow : Window
             chosen.FindAncestorOfType<UserControl>()?.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("main") && b.IsEffectivelyVisible)?.Focus(NavigationMethod.Directional);
             return;
         }
-        // The rest of a page that does not fit goes before the buttons that are always there below it, though they are nearer.
-        if (button is Pad.Up or Pad.Down && FocusManager?.GetFocusedElement() is Button at && at.FindAncestorOfType<ScrollViewer>() is { } page
-            && FocusManager.FindNextElement(button == Pad.Up ? NavigationDirection.Up : NavigationDirection.Down, new() { SearchRoot = page, IgnoreOcclusivity = true }) is { } next && next != at)
-        {
-            next.Focus(NavigationMethod.Directional);
-            return;
-        }
         // Everything else becomes the same key a keyboard would send, so there is only one way in.
         Key? key = button switch { Pad.Up => Key.Up, Pad.Down => Key.Down, Pad.Left => Key.Left, Pad.Right => Key.Right, Pad.A => Key.Enter, _ => null };
         if (key is not { } k) return;
@@ -153,6 +146,10 @@ public abstract class PadWindow : Window
         else if (!writing && e.Key is Key.E or Key.PageDown) { MoveTab(1); e.Handled = true; }
         else if (!writing && e.Key is Key.Y) { Talk(); e.Handled = true; }
         else if (!writing && e.Key is Key.X) { Play(); e.Handled = true; }
+        // The rest of a page that does not fit goes before the buttons that are always there below it, though they are nearer.
+        else if (e.Key is Key.Up or Key.Down && FocusManager?.GetFocusedElement() is Button at && at.FindAncestorOfType<ScrollViewer>() is { } page
+            && FocusManager.FindNextElement(e.Key == Key.Up ? NavigationDirection.Up : NavigationDirection.Down, new() { SearchRoot = page, IgnoreOcclusivity = true }) is { } next && next != at)
+            e.Handled = next.Focus(NavigationMethod.Directional);
     }
 
     private void MoveTab(int by)

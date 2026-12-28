@@ -900,6 +900,63 @@ public class GameSessionTests : InFolder
         Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
     }
 
+    /// <summary>With the shortcut of the driver, without going anywhere.</summary>
+    [Fact]
+    public void What_is_changed_again_after_being_told_stays_though_the_panel_comes()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
+        Play(s, 40, 11);
+        void Change() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        Change();
+        Play(s, 40, 31);
+        Assert.False(_amd.Now.Afmf!.Value.On);
+        Change();
+        for (int i = 0; i < 3; i++)
+        {
+            s.Away(panel: true);
+            s.Here();
+            Play(s, 40, 31);
+            Assert.True(_amd.Now.Afmf!.Value.On);
+        }
+        Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
+    }
+
+    /// <summary>Nobody has measured since they came back, or nobody may.</summary>
+    [Fact]
+    public void Another_limit_does_not_undo_in_silence_what_the_player_has_gone_to_change()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var plan = new GamePlan(60, Driver: new(Afmf: new(false, 0)));
+        var s = Session(plan);
+        void Change()
+        {
+            s.Away(); s.Away();
+            _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+            s.Away(panel: true);
+        }
+        Change();
+        s.SetPlan(plan.At(40));
+        Assert.False(_amd.Now.Afmf!.Value.On);
+        Assert.StartsWith("Otro programa ha cambiado los ajustes de AMD", s.State.Message);
+        Change();
+        Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
+    }
+
+    [Fact]
+    public void With_the_limit_a_profile_changes_the_options_go_back_all_the_same()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = None };
+        var before = _amd.Now;
+        var s = Session(new(60, Driver: new(Afmf: new(false, 0))));
+        Play(s, 60, 41); // the first moments are long gone
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, 90) };
+        Play(s, 60, 6);
+        Assert.Equal((false, new Setting(true, 90), false), (_amd.Now.Afmf!.Value.On, _amd.Now.Cap!.Value, s.Limits));
+        s.End();
+        Assert.Equal(before.Afmf, _amd.Now.Afmf);
+    }
+
     [Fact]
     public void As_the_game_opens_a_new_choice_is_still_respected()
     {
