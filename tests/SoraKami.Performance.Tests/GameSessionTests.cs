@@ -837,17 +837,49 @@ public class GameSessionTests : InFolder
         Assert.Contains("un límite de FPS", s.State.Message.Replace("el límite", "un límite")); // and the player is told
     }
 
+    /// <summary>As on the handheld: a profile for the game turns it on again minutes after opening it, or when it comes back to the front.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void What_a_program_puts_back_later_is_sent_again_each_time_that_the_player_comes(bool lowering)
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Rsr = new(true, 80) };
+        var before = _amd.Now;
+        var plan = new GamePlan(120, Driver: new(Afmf: new(false, 0), Rsr: new(false, 80)));
+        var s = Session(plan);
+        void Back() => _amd.Now = _amd.Now with { Afmf = before.Afmf, Rsr = before.Rsr };
+        Play(s, 118, 16);
+        for (int i = 0; i < 3; i++)
+        {
+            Back();
+            Assert.Equal(new(), s.Theirs(_amd.Now)); // the player has chosen nothing
+            Play(s, lowering ? 50 : 118, 31);
+            Assert.Equal((false, false), (_amd.Now.Afmf!.Value.On, _amd.Now.Rsr!.Value.On));
+            s.Away(panel: true);
+            s.Here();
+        }
+        s.End();
+        Assert.Equal(before, _amd.Now);
+    }
+
     [Fact]
-    public void Once_the_game_is_open_what_is_put_back_is_a_choice()
+    public void What_the_player_goes_to_change_twice_is_a_choice()
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
         var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
         Play(s, 40, 11);
-        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
-        s.Away();
-        s.Here();
-        Play(s, 40, 30);
+        void Change()
+        {
+            s.Away(); s.Away();
+            _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+            s.Here();
+            Play(s, 40, 30);
+        }
+        Change();
+        Assert.False(_amd.Now.Afmf!.Value.On); // it may have been the one with the profiles
+        Change();
         Assert.True(_amd.Now.Afmf!.Value.On);
+        Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
+        s.Away(panel: true);
+        Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
     }
 
     [Fact]

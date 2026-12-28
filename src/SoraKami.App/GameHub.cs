@@ -347,7 +347,7 @@ public sealed class GameHub : IDisposable
     private GamePlan Still(KnownGame game, GamePlan plan) => plan.Driver is null ? plan : plan.Without(Theirs(game));
     private DriverState Theirs(KnownGame game)
     {
-        try { return SessionOf(game) is not null && Handheld.Driver is { } driver ? driver.Theirs(driver.Read()) : new(); }
+        try { return SessionOf(game) is { } session && Handheld.Driver is { } driver ? session.Theirs(driver.Read()) : new(); }
         catch (DriverException) { return new(); }
     }
 
@@ -390,8 +390,9 @@ public sealed class GameHub : IDisposable
     {
         var (saved, session) = (Saved(game.Profile.Id), SessionOf(game));
         var driver = Try(() => Handheld.Driver?.Read()) ?? new();
-        var plan = session is null ? saved.Plan : saved.Plan.Without(Handheld.Driver?.Theirs(driver) ?? new());
-        if (session is null && plan.Driver is { } planned) driver = planned.Or(driver); // how it will be once the game opens
+        var plan = session is null ? saved.Plan : saved.Plan.Without(session.Theirs(driver));
+        // How it will be once the game opens. And with it open it is already so, though it may take a moment for the driver to say it.
+        if (session?.Failed is null && plan.Driver is { } planned) driver = planned.Or(driver);
         var own = Try(() => SettingsOf(game)?.Read()) ?? new Dictionary<Option, string>();
         var agreed = game.Profile.Settings.After(saved.Restore ? Try(() => SettingsOf(game)?.Read(restored: true)) ?? own : own, saved.Later);
         var stats = session?.Going ?? (Log.Read(game.Profile.Id) is [.., var last] ? last.Stats : FrameStats.Empty);

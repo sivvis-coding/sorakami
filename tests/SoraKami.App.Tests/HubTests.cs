@@ -547,6 +547,22 @@ public class HubTests
         Assert.DoesNotContain(told, t => t.StartsWith("No he podido dejar el driver como estaba"));
     }
 
+    /// <summary>Choosing another limit took AFMF out of the plan, and it was on for good.</summary>
+    [AvaloniaTheory, InlineData("40"), InlineData("free")]
+    public void What_a_program_puts_back_does_not_leave_the_plan_with_the_next_limit(string fps)
+    {
+        using var s = new Stage().Show();
+        var game = Full(s.Hub);
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(game, new(60, Driver: new(Afmf: new(false, 0))));
+        s.StartGame("Full");
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Afmf = new(true, 0) };
+        var tab = new GameModel(s.Hub, game, _ => { }).Performance;
+        Assert.DoesNotContain(tab.Advice, a => a.Title == "Apaga AFMF");
+        tab.PickCommand.Execute(fps);
+        Assert.Equal((false, false), (s.Handheld.Amd.State.Afmf!.Value.On, s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+    }
+
     [AvaloniaFact]
     public void What_is_put_as_the_game_opens_is_not_advised_even_if_the_page_has_looked_too_soon()
     {
@@ -562,7 +578,7 @@ public class HubTests
         bool tooSoon = false;
         s.Handheld.Amd.Changing = () => { tab.Refresh(); tooSoon |= Advised(); };
         s.StartGame("Full");
-        Assert.Equal((true, false, false), (tooSoon, s.Handheld.Amd.State.Afmf!.Value.On, Advised()));
+        Assert.Equal((false, false, false), (tooSoon, s.Handheld.Amd.State.Afmf!.Value.On, Advised()));
     }
 
     [AvaloniaFact]
