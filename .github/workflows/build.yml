@@ -22,9 +22,16 @@ jobs:
           - name: screens
             project: tests/SoraKami.App.Tests
             tests: FullyQualifiedName~.ScreenTests.
-          - name: tuning
+          # Here SoraKami talks all the time, and Windows cannot wait for less than 15 ms. By how the name of the test begins.
+          - name: tuning, Wh
             project: tests/SoraKami.App.Tests
-            tests: FullyQualifiedName~.TuningTests.
+            tests: FullyQualifiedName~.TuningTests.Wh
+          - name: tuning, Wi A T
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName~.TuningTests.Wi|FullyQualifiedName~.TuningTests.A|FullyQualifiedName~.TuningTests.T
+          - name: tuning, the others
+            project: tests/SoraKami.App.Tests
+            tests: FullyQualifiedName~.TuningTests.&FullyQualifiedName!~.TuningTests.Wh&FullyQualifiedName!~.TuningTests.Wi&FullyQualifiedName!~.TuningTests.A&FullyQualifiedName!~.TuningTests.T
           - name: hub
             project: tests/SoraKami.App.Tests
             tests: FullyQualifiedName~.HubTests.|FullyQualifiedName~.CallTests.
