@@ -443,11 +443,32 @@ public class AdvisorTests
     }
 
     [Fact]
-    public void The_resolution_only_goes_down_as_much_as_each_mode_needs()
+    public void The_resolution_goes_down_to_reach_60_but_for_the_image_not_so_far()
     {
         Assert.Equal("60FPS", Proposal.For(PlayMode.Performance, Real("nioh-3", 45, Limit.Gpu), 120).Set[Option.DynamicResolution]);
         var quality = Proposal.For(PlayMode.Quality, Real("nioh-3", 45, Limit.Gpu), 120).Set;
-        Assert.Equal(("30FPS", "60"), (quality[Option.DynamicResolution], quality[Option.RenderScaleMin]));
+        Assert.Equal(("60FPS", "60"), (quality[Option.DynamicResolution], quality[Option.RenderScaleMin]));
+    }
+
+    /// <summary>Quality, and then the FPS, end as the FPS alone. And the other way round.</summary>
+    [Fact]
+    public void A_mode_always_does_the_same_whatever_there_was_before()
+    {
+        foreach (var game in Games().Append(Rich).Where(g => g.Settings is not null))
+        foreach (var fps in new[] { 25, 45, 118 })
+        foreach (var first in new[] { 0, ^1 })
+        {
+            // As light as it goes, and as heavy.
+            var own = At(fps, Limit.Gpu, game, settings: game.Settings!.Options.ToDictionary(o => o.Key, o => o.Value.Values?[first] ?? $"{(first.IsFromEnd ? o.Value.Max : o.Value.Min)}"));
+            foreach (var (mode, other) in new[] { (PlayMode.Performance, PlayMode.Quality), (PlayMode.Quality, PlayMode.Performance) })
+            {
+                var alone = Done(Proposal.For(mode, own, 120, own: own.Settings), own);
+                var between = Done(Proposal.For(other, own, 120, own: own.Settings), own);
+                var after = Done(Proposal.For(mode, between, 120, own: own.Settings), between);
+                Assert.Equal(alone.Settings.OrderBy(o => o.Key), after.Settings.OrderBy(o => o.Key));
+                Assert.Empty(Proposal.For(mode, after, 120, own: own.Settings).Set);
+            }
+        }
     }
 
     [Fact]

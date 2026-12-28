@@ -45,6 +45,9 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         return restored && SafeFile.Read<Undo>(_undo) is { } undo ? found.With(Back(undo, found)) : found;
     }
 
+    /// <summary>The options that are as we have left them, or as the game does because of us.</summary>
+    public IReadOnlySet<Option> Ours() => Exists && SafeFile.Read<Undo>(_undo) is { } undo ? Back(undo, All(Load().Text)).Keys.ToHashSet() : [];
+
     private Dictionary<Option, string> All(string text)
     {
         var found = new Dictionary<Option, string>();

@@ -413,8 +413,71 @@ public class ScreenTests
     {
         using var s = new Stage().Show();
         s.Press(Pad.Right, Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute("Quality");
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en alto en su menú, si tiene esa opción. De los FPS me encargo yo.", tab.ModeText);
+        void Played(double fps) { s.Hub.Log.Add(new(s.Game.Game.Profile.Id, DateTimeOffset.Now, 10, 60, 60, FrameStats.Empty with { Frames = 5000, AvgFps = fps, CapableFps = fps }, s.Handheld.Now([], null))); tab.Refresh(); }
+        Played(58); // and it stays: it is still in their hands
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en alto en su menú, si tiene esa opción. Ahora va a 58 FPS.", tab.ModeText);
+        tab.PlayCommand.Execute("Performance");
+        Played(30);
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en bajo en su menú, si tiene esa opción. Ahora va a 30 FPS.", tab.ModeText);
+    }
+
+    [AvaloniaFact]
+    public void A_title_screen_says_nothing_of_how_a_mode_goes()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
         s.Game.Performance.PlayCommand.Execute("Quality");
-        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en alto en su menú. De los FPS me encargo yo.", s.Game.Performance.ModeText);
+        s.Hub.Tick();
+        s.StartGame("Full");
+        s.Handheld.Capable = 90;
+        foreach (var f in s.Handheld.Play(100)) s.Hub.Session!.Add(f);
+        s.Settle();
+        s.Game.Performance.Refresh();
+        Assert.Equal("Listo. Juega un rato y te digo cómo va.", s.Game.Performance.ModeText);
+        foreach (var f in s.Handheld.Play(100)) s.Hub.Session!.Add(f);
+        s.Settle();
+        s.Game.Performance.Refresh();
+        Assert.Equal("Va a 60 FPS también en Calidad.", s.Game.Performance.ModeText);
+    }
+
+    [AvaloniaTheory, InlineData(false), InlineData(true)]
+    public void One_mode_after_the_other_ends_as_that_mode_alone(bool moved)
+    {
+        using var s = new Stage([Pretty]);
+        const string Light = "[Video]\nMode=1\nShadows=Q_LOW\nTextures=LOW\nBlur=1\nFar=0.500000\n";
+        File.WriteAllText(s.SettingsPath, Light);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        void Pick(string mode) { tab.PlayCommand.Execute(mode); s.Hub.Tick(); s.Settle(); }
+        Pick("Performance");
+        Assert.Equal(Light, File.ReadAllText(s.SettingsPath));
+        Pick("Quality");
+        Assert.Contains("Shadows=Q_HIGH\nTextures=HIGH", File.ReadAllText(s.SettingsPath));
+        if (moved) File.WriteAllText(s.SettingsPath, File.ReadAllText(s.SettingsPath).Replace("Q_HIGH", "Q_VERY_HIGH")); // in the menu of the game
+        else tab.PickCommand.Execute("40"); // the limit has nothing to do with it
+        Pick("Performance");
+        Assert.Equal(moved ? Light.Replace("Q_LOW", "Q_MEDIUM") : Light, File.ReadAllText(s.SettingsPath));
+        tab.UndoCommand.Execute(null);
+        Assert.Null(s.Hub.Saved("full").Own);
+    }
+
+    [AvaloniaFact]
+    public void Below_the_lowest_limit_it_is_not_said_to_be_steady()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        s.Game.Performance.PlayCommand.Execute("Quality");
+        s.Hub.Tick();
+        s.StartGame("Full");
+        s.Handheld.Capable = 25;
+        foreach (var f in s.Handheld.Play(60)) s.Hub.Session!.Add(f);
+        s.Settle();
+        Assert.Equal(("No llega a 30", "Ni con el límite en 30 va estable: va a 25. Lo que frena es la gráfica: bajar resolución o calidad sí ayuda."), (s.Game.Performance.Headline, s.Game.Performance.Detail));
     }
 
     [AvaloniaFact]

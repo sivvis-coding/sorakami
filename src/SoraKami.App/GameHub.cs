@@ -19,12 +19,13 @@ namespace SoraKami.App;
 /// <param name="Trial">The last change, until the player knows whether it has helped.</param>
 /// <param name="Mode">What goes first, while nothing else has been chosen after it,</param>
 /// <param name="Since">and when that was picked.</param>
+/// <param name="Own">The options of the game before any mode, since the first one that was picked.</param>
 /// <param name="Enough">The fewest watts with which it held a limit.</param>
 /// <param name="Battery">What of it is not the same without the charger is for playing with the battery.</param>
 /// <param name="Other">That, the other way. Null if nothing has been chosen there: then what is chosen here is for both.</param>
 public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? AddedName = null,
     GamePlan? Before = null, bool Restore = false, IReadOnlyDictionary<Option, string>? Later = null, Trial? Trial = null, PlayMode? Mode = null, DateTimeOffset? Since = null, Enough? Enough = null,
-    bool Battery = false, PowerChoice? Other = null)
+    bool Battery = false, PowerChoice? Other = null, IReadOnlyDictionary<Option, string>? Own = null)
 {
     private PowerChoice Chosen => new(Plan.Target, Plan.Auto, Plan.Free, Plan.Saving, Before, Mode, Since, Enough);
 
@@ -359,9 +360,27 @@ public sealed class GameHub : IDisposable
         }
     }
 
-    /// <summary>Whether what has been measured is from after its mode was picked. The graphics only change with the game closed.</summary>
+    /// <summary>The options that a game would have without any mode.</summary>
+    public IReadOnlyDictionary<Option, string> Own(KnownGame game, Situation now)
+    {
+        var saved = Saved(game.Profile.Id);
+        if (saved.Own is null && saved.Mode is null || SettingsOf(game) is not { } settings) return now.Settings;
+        try
+        {
+            if (saved.Own is not { } own) return settings.Read(restored: true); // picked before anybody wrote it down
+            // What is not as we left it has been changed since in the menu of the game, and that is theirs too.
+            var (there, ours) = (settings.Read(), settings.Ours());
+            return there.With(own.Where(o => ours.Contains(o.Key) || saved.Later?.ContainsKey(o.Key) == true).ToDictionary());
+        }
+        catch (Exception e) when (Trouble.Expected(e)) { return now.Settings; } // whoever asks has already been told
+    }
+
+    /// <summary>Whether what has been measured is from after its mode was picked. The graphics only change with the game closed.
+    /// And there has to be enough of it: a title screen says nothing of how the game runs, and nobody can tell one from the other.</summary>
     public bool Tried(KnownGame game) => Saved(game.Profile.Id) is { Mode: not null, Later: null, Since: { } since }
-        && (SessionOf(game) is { } session ? session.Began : Log.Read(game.Profile.Id) is [.., var last] ? last.Start : since) > since;
+        && (SessionOf(game) is { } session ? (session.Began, session.Overall.Seconds / 60) : Log.Read(game.Profile.Id) is [.., var last] ? (last.Start, last.Minutes) : (since, 0)) is var (began, minutes)
+        && began > since && minutes >= MinutesToTell;
+    private const double MinutesToTell = 3;
 
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
     public bool MoreOptions { get; set; }
@@ -391,6 +410,7 @@ public sealed class GameHub : IDisposable
                 Later = proposal.Set.Count == 0 ? saved.Later : saved.Later.With(proposal.Set),
                 Trial = mixed ? null : Trial.Of(proposal, now, session?.Lately(), saved.Trial),
                 Mode = mode, Since = mode is null ? null : DateTimeOffset.Now,
+                Own = mode is not null ? Own(game, now) : saved.Own is { } own && proposal.Set.Count > 0 ? own.With(proposal.Set) : saved.Own, // what is moved by hand is theirs
             };
             Save(game.Profile.Id, mode is null && proposal.Set.Count == 0 && proposal.Plan.Driver == saved.Plan.Driver ? then : then.Both(mode));
             Put(session, proposal.Plan, saved.Plan);
@@ -444,7 +464,11 @@ public sealed class GameHub : IDisposable
         Saved(game.Profile.Id) is { Trial: { } trial, Later: null } && SessionOf(game)?.Lately() is { } lately ? trial.Judge(lately) : null;
 
     /// <summary>The last change stays without being judged any more: the player is happy with it, or nobody could tell.</summary>
-    public void Keep(KnownGame game) { lock (_lock) Save(game.Profile.Id, Saved(game.Profile.Id) with { Trial = null }); }
+    /// <param name="moved">Options of the game that they have moved by hand meanwhile.</param>
+    public void Keep(KnownGame game, IReadOnlyDictionary<Option, string>? moved = null)
+    {
+        lock (_lock) if (Saved(game.Profile.Id) is var saved) Save(game.Profile.Id, saved with { Trial = null, Own = moved is null ? saved.Own : saved.Own?.With(moved) });
+    }
 
     public bool CanUndo(KnownGame game) => Saved(game.Profile.Id) is { Before: not null } or { Later: not null } or { Plan.Driver: not null } or { Plan.Saving: true } or { Other.Saving: true } || SessionOf(game) is { Failed: not null }
         || !Saved(game.Profile.Id).Restore && SettingsOf(game)?.CanRestore == true || Active is null && Handheld.Driver?.Changed == true;
@@ -460,7 +484,7 @@ public sealed class GameHub : IDisposable
             bool later = settings?.CanRestore == true && IsOpen(game);
             var kept = later ? [] : settings?.Restore() ?? [];
             var plan = (saved.Before ?? saved.Plan) with { Driver = null, Saving = false };
-            Save(game.Profile.Id, saved with { Plan = plan, Before = null, Restore = later, Later = null, Trial = null, Mode = null, Other = saved.Other?.Undone() });
+            Save(game.Profile.Id, saved with { Plan = plan, Before = null, Restore = later, Later = null, Trial = null, Mode = null, Other = saved.Other?.Undone(), Own = null });
             _waiting = true;
             string? failed = null;
             if (SessionOf(game) is { } session)

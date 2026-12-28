@@ -87,7 +87,7 @@ public static class Advisor
             all.Add(new("Sube los gráficos", "", Set: Proposals.At(Level.High, s)));
             all.AddRange(Recipe(s, Symptom.Blurry).Where(a => a.Set is not null));
         }
-        if (Dynamic(s, mode == PlayMode.Performance ? Smooth : TargetKeeper.Floor) is { } dynamic) all.Add(new("Ajusta la resolución dinámica", "", Set: dynamic));
+        if (Dynamic(s, Smooth) is { } dynamic) all.Add(new("Ajusta la resolución dinámica", "", Set: dynamic));
         all.AddRange(Screen(s).Where(a => a.Set is not null));
         return all;
     }

@@ -41,11 +41,13 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
     /// <summary>All that a mode changes in a game.</summary>
     /// <param name="hz">What the screen admits. The limit goes down by itself to what the game holds.</param>
     /// <param name="short">See <see cref="Advisor.For"/>.</param>
-    public static Proposal For(PlayMode mode, Situation now, int hz, bool @short = false)
+    /// <param name="own">The options of the game without any mode. Each mode begins from them, and not from what another has left: it always does the same.</param>
+    public static Proposal For(PlayMode mode, Situation now, int hz, bool @short = false, IReadOnlyDictionary<Option, string>? own = null)
     {
         int fps = mode == PlayMode.Performance ? Math.Clamp(hz, Advisor.Smooth, GamePlan.HighestTarget) : Advisor.Smooth;
-        var then = now with { Plan = now.Plan.At(fps) with { Auto = true } };
-        return All(Advisor.For(mode, then, @short), null, then) ?? new(Goal.Other, then.Plan, new Dictionary<Option, string>());
+        var then = now with { Plan = now.Plan.At(fps) with { Auto = true }, Settings = own ?? now.Settings };
+        var what = All(Advisor.For(mode, then, @short), null, then) ?? new(Goal.Other, then.Plan, new Dictionary<Option, string>());
+        return own is null ? what : what with { Set = own.With(what.Set).Where(o => now.Settings.ContainsKey(o.Key) && !now.Is(o.Key, o.Value)).ToDictionary() };
     }
 
     /// <summary>The same, without what of the plan of then somebody else has changed since: only what it changes is agreed on.</summary>
