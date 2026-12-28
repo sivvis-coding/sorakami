@@ -120,7 +120,7 @@ public sealed class GameSession
             _escapes &= same;
             Coming(); // the panel is in front, or the game has just been opened
             _back |= back;
-            Apply(plan.Driver ?? new(), _back);
+            Apply(plan.Driver ?? new(), _back, asked: limit);
             try { _scaled = _driver?.Read().Rsr?.On ?? _scaled; }
             catch (DriverException) { } // the next look will tell
             Save(again: !same);
@@ -457,14 +457,15 @@ public sealed class GameSession
     }
 
     /// <summary>These options, and the limit while it is ours.</summary>
-    private void Apply(DriverState options, bool back = false)
+    /// <param name="asked">The player has just chosen it.</param>
+    private void Apply(DriverState options, bool back = false, bool asked = false)
     {
         try
         {
             if (back && (_back = _driver?.Restore() == false)) _message = _failed = "El driver no me deja leer uno de sus ajustes. Lo intentaré otra vez al cerrar el juego.";
             if ((back || !_begun) && _plan is { Target: null, Free: false } && !_back && _driver?.ReadCap() is { On: true }) _limiter = Limiter.Another; // nobody has asked for it to go
             _begun = true;
-            _driver?.Write(_limiter == Limiter.Us ? options with { Cap = CapFor(_keeper.Cap) } : options);
+            _driver?.Write(_limiter == Limiter.Us ? options with { Cap = CapFor(_keeper.Cap) } : options, anyway: asked);
         }
         catch (DriverException e) { GiveUp(e.Message); }
         // The way back could not be written down, so nothing was changed.

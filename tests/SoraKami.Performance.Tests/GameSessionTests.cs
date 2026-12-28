@@ -8,11 +8,13 @@ public class GameSessionTests : InFolder
         public List<DriverState> Writes = [];
         public bool Refuse;
         public int? RefuseCap;
+        /// <summary>What it says that the limit is, whatever it is.</summary>
+        public Setting? Stale;
         public bool HideCap, HideRis, Deaf, Halfway;
         public Action Dying = () => { };
         public string GpuName => "Fake";
         public IReadOnlyList<string> Problems => [];
-        public DriverState Read() => Deaf ? throw new DriverException("deaf") : Now with { Cap = HideCap ? null : Now.Cap, Ris = HideRis ? null : Now.Ris };
+        public DriverState Read() => Deaf ? throw new DriverException("deaf") : Now with { Cap = HideCap ? null : Stale ?? Now.Cap, Ris = HideRis ? null : Now.Ris };
         public (int, int) CapRange() => (15, 1000);
         public void Write(DriverState w)
         {
@@ -674,6 +676,22 @@ public class GameSessionTests : InFolder
         Assert.StartsWith("Otro programa ha cambiado el límite", s.State.Message);
         s.End();
         Assert.Equal(theirs, _amd.Now.Cap);
+    }
+
+    /// <summary>As seen on the handheld: once another process has changed the limit, the driver goes on giving the one from before.</summary>
+    [Fact]
+    public void The_limit_that_the_player_picks_goes_in_although_the_driver_says_that_it_is_there()
+    {
+        _amd.Now = _amd.Now with { Cap = None };
+        var s = Session(new(60));
+        _amd.Stale = _amd.Now.Cap;
+        _amd.Now = _amd.Now with { Cap = None }; // by another program
+        s.SetPlan(new(60), limit: false); // something else has been chosen, so nobody asks for the limit
+        Assert.Equal(None, _amd.Now.Cap);
+        s.SetPlan(new(60));
+        Assert.Equal((new Setting(true, 60), true), (_amd.Now.Cap!.Value, s.Limits));
+        s.End();
+        Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed)); // and it is not taken for what there was before
     }
 
     [Fact]

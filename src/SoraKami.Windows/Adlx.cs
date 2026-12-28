@@ -98,24 +98,25 @@ public sealed unsafe class Adlx : IAmdDriver
         return (r.Min, r.Max);
     }
 
-    /// <summary>Changes only what differs, and leaves alone what <paramref name="wanted"/> does not mention.</summary>
+    /// <summary>Changes only what differs, and leaves alone what <paramref name="wanted"/> does not mention. A limit is always sent: once
+    /// another process has changed it, these objects go on giving the one from before (seen on the ROG Xbox Ally X).</summary>
     public void Write(DriverState wanted)
     {
         var now = Read();
         if (wanted.Cap is { On: true } cap && now.Cap is not null && CapRange() is var (min, max) && (cap.Value < min || cap.Value > max))
             throw new DriverException($"El driver solo admite límites entre {min} y {max} FPS.");
-        WriteOne(_cap, 7, 8, wanted.Cap, now.Cap, "el límite de FPS");
+        WriteOne(_cap, 7, 8, wanted.Cap, now.Cap, "el límite de FPS", anyway: true);
         WriteOne(_rsr, 5, 8, wanted.Rsr, now.Rsr, "RSR");
         WriteOne(_ris, 7, 8, wanted.Ris, now.Ris, "RIS");
         WriteOne(_afmf, 5, null, wanted.Afmf, now.Afmf, "AFMF");
     }
 
     // The driver may refuse a value while the option is off, so: on, value, and off last.
-    private static void WriteOne(nint o, int flagSlot, int? valueSlot, Setting? wanted, Setting? now, string name)
+    private static void WriteOne(nint o, int flagSlot, int? valueSlot, Setting? wanted, Setting? now, string name, bool anyway = false)
     {
-        if (wanted is not { } w || now is not { } n || w == n) return;
-        bool changeValue = valueSlot is not null && w.Value != n.Value && (w.On || n.On);
-        if (w.On && !n.On) SetFlag(o, flagSlot, true, $"activar {name}");
+        if (wanted is not { } w || now is not { } n || w == n && !(anyway && w.On)) return;
+        bool changeValue = valueSlot is not null && (w.Value != n.Value && (w.On || n.On) || anyway && w.On);
+        if (w.On && (!n.On || anyway)) SetFlag(o, flagSlot, true, $"activar {name}");
         if (changeValue) SetInt(o, valueSlot!.Value, w.Value, $"ajustar {name}");
         if (!w.On && n.On) SetFlag(o, flagSlot, false, $"desactivar {name}");
     }

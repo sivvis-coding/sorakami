@@ -427,7 +427,7 @@ public sealed partial class PerformanceModel : ObservableObject
             { Message.Length: > 0 } => live.Message,
             { Doubtful: true } => $"Va a {live.Stats.AvgFps:0} con el límite en {live.Cap}. Puede ser un momento: sigue jugando y te digo si no le hace caso.",
             { Ignored: true, Screen: ScreenMode.Window } => $"El juego va a {live.Stats.AvgFps:0} con el límite en {live.Cap}: el de AMD solo es seguro en pantalla completa exclusiva, y ahora está en ventana o sin bordes. {OwnLimit(live.Cap!.Value)}",
-            { Ignored: true } => $"El driver tiene puesto el límite de {live.Cap}, pero el juego va a {live.Stats.AvgFps:0}. {OwnLimit(live.Cap!.Value)}",
+            { Ignored: true } => $"El driver dice que el límite es {live.Cap}, pero el juego va a {live.Stats.AvgFps:0}. Elige aquí los FPS otra vez, por si otro programa lo ha cambiado. {OwnLimit(live.Cap!.Value)}",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted && !live.Stats.Reaches(now) => $"Ni con el límite en {now} va estable: va a {live.Stats.AvgFps:0}. {Diagnosis.WhatLimits(live.Stats, wanted)}",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted && _hub.Saved(_game.Profile.Id).Mode is not null => "Es lo más alto que aguanta sin tirones en esta zona.",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted => $"No aguanta {wanted} FPS, así que lo mantengo en {now}. {Diagnosis.WhatLimits(live.Stats, wanted)}",

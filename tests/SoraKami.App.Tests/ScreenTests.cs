@@ -1265,7 +1265,7 @@ public class ScreenTests
         foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.Equal(("Este juego no hace caso al límite", "115"), (s.Game.Performance.Headline, s.Game.Performance.Fps));
-        Assert.Equal("El driver tiene puesto el límite de 40, pero el juego va a 115. Si el juego tiene su propio límite de FPS, ponlo en 40 en sus opciones.", s.Game.Performance.Detail);
+        Assert.Equal("El driver dice que el límite es 40, pero el juego va a 115. Elige aquí los FPS otra vez, por si otro programa lo ha cambiado. Si el juego tiene su propio límite de FPS, ponlo en 40 en sus opciones.", s.Game.Performance.Detail);
         s.Shot("ignored");
         s.Handheld.Screen = ScreenMode.Window;
         foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
