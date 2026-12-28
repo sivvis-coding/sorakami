@@ -808,6 +808,47 @@ public class GameSessionTests : InFolder
     }
 
     [Fact]
+    public void What_another_program_puts_back_as_the_game_opens_is_sent_once_more()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var before = _amd.Now;
+        var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
+        int sent = s.Sent;
+        void Back() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        Back(); // the driver has something else for this game
+        Play(s, 40, 6);
+        Assert.Equal((false, sent + 1), (_amd.Now.Afmf!.Value.On, s.Sent));
+        Assert.StartsWith("Otro programa ha cambiado los ajustes de AMD", s.State.Message);
+        Back(); // it insists, so it is of whoever does
+        Play(s, 40, 30);
+        Assert.Equal((true, sent + 1), (_amd.Now.Afmf!.Value.On, s.Sent));
+        s.End();
+        Assert.Equal(before, _amd.Now);
+    }
+
+    [Fact]
+    public void Once_the_game_is_open_what_is_put_back_is_a_choice()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
+        Play(s, 40, 11);
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        s.Away();
+        s.Here();
+        Play(s, 40, 30);
+        Assert.True(_amd.Now.Afmf!.Value.On);
+    }
+
+    [Fact]
+    public void As_the_game_opens_a_new_choice_is_still_respected()
+    {
+        var s = Session(new(40, Driver: new(Ris: new(true, 50))));
+        _amd.Now = _amd.Now with { Ris = new(true, 80) }; // neither ours nor the one from before
+        Play(s, 40, 11);
+        Assert.Equal(new Setting(true, 80), _amd.Now.Ris);
+    }
+
+    [Fact]
     public void With_the_panel_over_it_nobody_says_that_a_game_ignores_the_limit()
     {
         var s = Session(new(40));

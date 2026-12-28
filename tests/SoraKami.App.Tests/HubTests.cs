@@ -548,6 +548,24 @@ public class HubTests
     }
 
     [AvaloniaFact]
+    public void What_is_put_as_the_game_opens_is_not_advised_even_if_the_page_has_looked_too_soon()
+    {
+        using var s = new Stage().Show();
+        var game = Full(s.Hub);
+        s.Handheld.Helping.Add(Helper.LosslessScaling);
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(game, new(60, Driver: new(Afmf: new(false, 0))));
+        var tab = new GameModel(s.Hub, game, _ => { }).Performance;
+        bool Advised() => tab.Advice.Any(a => a.Title == "Apaga AFMF");
+        Assert.False(Advised());
+        s.Hub.Live += tab.Show; // as both windows do
+        bool tooSoon = false;
+        s.Handheld.Amd.Changing = () => { tab.Refresh(); tooSoon |= Advised(); };
+        s.StartGame("Full");
+        Assert.Equal((true, false, false), (tooSoon, s.Handheld.Amd.State.Afmf!.Value.On, Advised()));
+    }
+
+    [AvaloniaFact]
     public void Nor_on_the_FPS_tab_that_it_is_done_when_the_driver_has_refused()
     {
         using var s = Playing();

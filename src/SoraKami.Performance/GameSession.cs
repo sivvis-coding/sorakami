@@ -96,7 +96,16 @@ public sealed class GameSession
     }
 
     /// <summary>Applies the plan. Call it once the game is open. If the driver did not obey the last time, what was left behind goes back first.</summary>
-    public void Start() => SetPlan(_plan, back: true);
+    public void Start()
+    {
+        _opening = WindowsToOpen;
+        SetPlan(_plan, back: true);
+    }
+    private const int WindowsToOpen = 2;
+    private int _opening; // windows left in which the game has just been opened
+
+    /// <summary>How many times the options of the driver, apart from the limit, have been sent. What was read of them before is old.</summary>
+    public int Sent { get; private set; }
 
     /// <param name="limit">The player has asked for this limit. If not, the one there is stays, although it has been lowered or is of another program.</param>
     /// <param name="back">What the plan says nothing about goes back to how the player had it.</param>
@@ -167,9 +176,9 @@ public sealed class GameSession
             var stats = FrameStats.From(window, _keeper.Cap);
             _screen = window.GroupBy(f => f.Screen).MaxBy(g => g.Count())!.Key;
             _message = "";
-            if (Insist())
+            if (InsistOnOptions() | Insist())
             {
-                Tell(FrameStats.Empty); // it was measured without the limit
+                Tell(FrameStats.Empty); // it was measured without the limit, or with other options
                 return;
             }
             NoticeOthers();
@@ -465,6 +474,21 @@ public sealed class GameSession
         return true;
     }
 
+    // The same with the options, but only as the game opens: later somebody may well have wanted them as they were.
+    private bool InsistOnOptions()
+    {
+        if (_opening == 0) return false;
+        _opening--;
+        if (_driver is null || _plan.Driver is not { } wanted) return false;
+        DriverState back;
+        try { back = wanted.Only(_driver.PutBack(_driver.Read())); }
+        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { return false; }
+        if (back == new DriverState()) return false;
+        (_opening, _message) = (0, "Otro programa ha cambiado los ajustes de AMD al abrir el juego. Los he puesto otra vez como los tienes aquí.");
+        Apply(back);
+        return true;
+    }
+
     // Two programs setting the same limit would fight for ever. The other one wins, and the player is told.
     private void NoticeOthers()
     {
@@ -492,6 +516,7 @@ public sealed class GameSession
         catch (DriverException e) { GiveUp(e.Message); }
         // The way back could not be written down, so nothing was changed.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GiveUp("No puedo guardar cómo estaba el driver, así que no lo toco. Mira si el disco está lleno."); }
+        if (options != new DriverState()) Sent++; // now, because it may be read while it is being changed
 
         void GiveUp(string why) => (_message, _failed, _limiter) = (why, why, Limiter.Nobody);
     }
