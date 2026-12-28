@@ -23,6 +23,7 @@
             <Panel IsVisible="{Binding OnPerformance}"><StackPanel Spacing="14" DataContext="{Binding Game.Performance}" x:DataType="m:PerformanceModel">
               <v:FpsPanel />
               <StackPanel Spacing="14" IsVisible="{Binding More}">
+                <TextBlock Classes="title" Text="¿Qué le notas?" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
                   <Button Content="Se ve borroso" Classes="fill" Classes.chosen="{Binding IsBlurry}" Command="{Binding FeelCommand}" CommandParameter="Blurry" />
                   <Button Content="Va a tirones" Classes="fill" Grid.Column="1" Classes.chosen="{Binding IsStutter}" Command="{Binding FeelCommand}" CommandParameter="Stutter" />

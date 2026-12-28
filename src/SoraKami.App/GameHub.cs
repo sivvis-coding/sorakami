@@ -17,7 +17,7 @@ namespace SoraKami.App;
 /// <param name="Restore">When it is closed, its own options go back to how they were,</param>
 /// <param name="Later">and then these are changed.</param>
 /// <param name="Trial">The last change, until the player knows whether it has helped.</param>
-/// <param name="Mode">What goes first, while nothing else has been chosen after it,</param>
+/// <param name="Mode">What goes first, while its graphics are the ones there are, even with another limit,</param>
 /// <param name="Since">and when that was picked.</param>
 /// <param name="Own">How the game was before any mode, since the first one that was picked.</param>
 /// <param name="Low">The mode has gone as far as it can, because the game did not hold with less.</param>
@@ -63,7 +63,6 @@ public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? Ad
             Other = then with
             {
                 Before = Kept(was.Before, same, then.Auto),
-                Mode = same && then.Auto == was.Auto && then.Free == was.Free ? was.Mode : null,
             },
         };
     }
@@ -366,7 +365,7 @@ public sealed class GameHub : IDisposable
                 Plan = plan,
                 Before = SavedGame.Kept(saved.Before, plan.Target == saved.Plan.Target, plan.Auto),
                 Trial = plan == saved.Plan ? saved.Trial : null, // with something else changed nobody could tell what has helped
-                Mode = plan with { Saving = saved.Plan.Saving } == saved.Plan ? saved.Mode : null,
+                Mode = plan.Driver == saved.Plan.Driver ? saved.Mode : null,
                 Own = saved.Own?.Moved(null, saved.Plan, plan),
             };
             Save(game.Profile.Id, plan.Driver == saved.Plan.Driver ? then : then.Both(null));
@@ -461,17 +460,18 @@ public sealed class GameHub : IDisposable
             saved = saved with { Plan = now.Plan, Trial = saved.Trial is { } trial ? trial with { OldPlan = trial.OldPlan.Without(theirs) } : null };
             // Something else that nobody could judge is going to change with it.
             bool mixed = saved is { Later: not null, Trial: null } || saved.Restore && proposal.Set.Count > 0;
+            bool pace = mode is null && proposal.Plan.Driver == saved.Plan.Driver && Conditions.Heavy(proposal.Set).Count == 0; // it looks as it did
             var then = saved with
             {
                 Plan = proposal.Plan,
                 Before = ByHand(saved, proposal.Plan),
                 Later = proposal.Set.Count == 0 ? saved.Later : saved.Later.With(proposal.Set),
                 Trial = mixed ? null : Trial.Of(proposal, now, session?.Lately(), saved.Trial, saved.Own),
-                Mode = mode, Since = mode is null ? null : DateTimeOffset.Now,
+                Mode = pace ? saved.Mode : mode, Since = pace ? saved.Since : mode is null ? null : DateTimeOffset.Now,
                 Own = mode is not null ? Own(game, now).Under(proposal, now) : saved.Own?.Moved(proposal.Set, saved.Plan, proposal.Plan),
                 Low = mode is null ? saved.Low : proposal.Low,
             };
-            Save(game.Profile.Id, mode is null && proposal.Set.Count == 0 && proposal.Plan.Driver == saved.Plan.Driver ? then : then.Both(mode));
+            Save(game.Profile.Id, pace ? then : then.Both(mode));
             Put(session, proposal.Plan, saved.Plan);
             _waiting = true;
             was = saved;

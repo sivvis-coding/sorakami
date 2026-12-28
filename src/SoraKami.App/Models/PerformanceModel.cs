@@ -98,7 +98,11 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     public bool Is30 => Done == 30;
     public bool Is40 => Done == 40;
     public bool Is60 => Done == 60;
-    public bool IsCustom => Done is { } t && !Presets.Contains(t);
+    public bool IsMost => HasMost && Done == Most;
+    public int Most => MostOf(_hub);
+    public bool HasMost => Most > 60;
+    internal static int MostOf(GameHub hub) => Proposal.LimitOf(PlayMode.Performance, hub.Handheld.RefreshHz());
+    public bool IsCustom => Done is { } t && t != Most && !Presets.Contains(t);
     public bool IsFree => Plan.Target is null && Session?.State.Cap is null;
     /// <summary>What they chose is not being done.</summary>
     public bool CanPutBack => Plan.Target is not null && Session?.Limits == false;
@@ -114,7 +118,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     [RelayCommand]
     private void Pick(string fps)
     {
-        int? target = fps switch { "free" => null, "custom" => Custom, _ => int.Parse(fps) };
+        int? target = fps switch { "free" => null, "custom" => Custom, "most" => Most, _ => int.Parse(fps) };
         Change(plan => plan.At(target));
     }
 
@@ -185,6 +189,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
         _stats = live.Stats;
         Describe(live);
         OnPropertyChanged(nameof(WattsText));
+        OnPropertyChanged(nameof(PaceText));
         if (first) Refresh(); else CatchUp();
     }
 
@@ -196,7 +201,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     public void Refresh()
     {
         _seen = Now;
-        if (Plan.Target is { } t && !Presets.Contains(t)) Custom = t;
+        if (Plan.Target is { } t && t != Most && !Presets.Contains(t)) Custom = t;
         if (Session is { } s)
         {
             _stats = s.Overall;
@@ -307,8 +312,23 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     private Proposal For(PlayMode mode, Situation now)
     {
         var (hz, own) = (_hub.Handheld.RefreshHz(), _hub.Own(_game, now));
-        return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now), _hub.Saved(_game.Profile.Id).Low, own) : Proposal.For(mode, now, hz, own);
+        return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now) && HasItsLimit, _hub.Saved(_game.Profile.Id).Low, own) : Proposal.For(mode, now, hz, own);
     }
+    /// <summary>The limit is the one of the mode. If they have picked another, picking the mode again only brings it back.</summary>
+    private bool HasItsLimit => _hub.Saved(_game.Profile.Id).Mode is { } mode && Plan.Target == Proposal.LimitOf(mode, _hub.Handheld.RefreshHz());
+
+    private double? _expected;
+    /// <summary>How fast it will go, or that nobody knows yet.</summary>
+    public string PaceText => Session?.State is { Stats.Frames: > 0, Cap: { } cap, Plan: { Auto: true, Target: { } wanted } } && cap < wanted ? $"Automático lo ha bajado a {cap}: es lo que aguanta en esta zona."
+        : (_expected, Plan.Target) switch
+        {
+            (null, _) => "Aún no sé a cuántos FPS irá.",
+            ({ } fps, null) => $"Irá a unos {fps:0} FPS.",
+            ({ } fps, { } target) when FrameStats.Reaches(fps, target) => $"Irá a unos {target} FPS.",
+            ({ } fps, _) when Plan.Auto => $"Da para unos {fps:0} FPS. Automático baja el límite a lo que aguante.",
+            ({ } fps, { } target) => $"Da para unos {fps:0} FPS: no llegará a {target}.",
+        };
+
     private bool IsShort(Situation now) => _hub.Tried(_game) && now.Stats.Frames > 0 && !now.Stats.Reaches(Advisor.Smooth);
 
     [RelayCommand]
@@ -324,9 +344,14 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
         Refresh();
     }
 
+    private static string NameOf(PlayMode mode) => mode == PlayMode.Quality ? "Calidad" : "Rendimiento";
+
     private void ShowMode(Situation now)
     {
         var saved = _hub.Saved(_game.Profile.Id);
+        // While something waits for the game to be closed, what it does now says nothing of what comes.
+        _expected = Session is { State: { Stats.Frames: > 0, Watts: null } } && saved is { Later: null, Restore: false } ? now.Stats.CapableFps is > 0 and var can ? can : null
+            : Diagnosis.Expected(_hub.Log.Read(_game.Profile.Id), _hub.SettingsOf(_game) is null ? null : Conditions.Heavy(now.Settings), now.Driver, _hub.Handheld.OnBattery);
         bool known = Proposals.HasLevels(now);
         var better = saved.Mode is not { } wanted ? null
             : _game.Profile.Recipes.GetValueOrDefault(wanted == PlayMode.Quality ? Games.Symptom.Blurry : Games.Symptom.Stutter)?.Select(r => r.Mod).FirstOrDefault(m => m is not null);
@@ -339,6 +364,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
             // That stays for as long as it is in their hands. Measured or not, it takes as many lines.
             { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : isShort || saved.Low ? "bajo" : "medio")} en su menú, si tiene esa opción. "
                 + (untold ? "De los FPS me encargo yo." : $"Ahora va a {now.Stats.AvgFps:0} FPS."),
+            { } mode when !HasItsLimit && NameOf(mode) is var called => $"{called}, {(Plan.Target is { } fps ? $"a {fps} FPS" : "sin límite")}. Pulsa {called} otra vez para volver a {Proposal.LimitOf(mode, _hub.Handheld.RefreshHz())}.",
             _ when untold => "Listo. Juega un rato y te digo cómo va.",
             PlayMode.Performance when isShort && Proposals.ChangesAny(For(PlayMode.Performance, now), now) => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
             PlayMode.Performance when isShort => $"Este juego da para {now.Stats.AvgFps:0} FPS como mucho.",
@@ -427,7 +453,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
             { Cap: null } => "Sin límite",
             { Ignored: true } => "Este juego no hace caso al límite",
             { Doubtful: true } => "Va por encima del límite",
-            { Cap: { } now, Plan.Target: { } wanted } when now < wanted && live.Stats.Reaches(now) => _hub.Saved(_game.Profile.Id).Mode is null ? $"Ajustado a {now}" : $"Estable a {now}",
+            { Cap: { } now, Plan.Target: { } wanted } when now < wanted && live.Stats.Reaches(now) => HasItsLimit ? $"Estable a {now}" : $"Ajustado a {now}",
             { Cap: { } now, Ours: true } when !live.Stats.Reaches(now) => $"No llega a {now}",
             { Cap: { } now } when !live.Stats.Reaches(now) => "No llega a su límite", // nobody has chosen it here
             _ => "Va fino",
@@ -439,7 +465,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
             { Ignored: true, Screen: ScreenMode.Window } => $"El juego va a {live.Stats.AvgFps:0} con el límite en {live.Cap}: el de AMD solo es seguro en pantalla completa exclusiva, y ahora está en ventana o sin bordes. {OwnLimit(live.Cap!.Value)}",
             { Ignored: true } => $"El driver dice que el límite es {live.Cap}, pero el juego va a {live.Stats.AvgFps:0}. Elige aquí los FPS otra vez, por si otro programa lo ha cambiado. {OwnLimit(live.Cap!.Value)}",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted && !live.Stats.Reaches(now) => $"Ni con el límite en {now} va estable: va a {live.Stats.AvgFps:0}. {Diagnosis.WhatLimits(live.Stats, wanted)}",
-            { Cap: { } now, Plan.Target: { } wanted } when now < wanted && _hub.Saved(_game.Profile.Id).Mode is not null => "Es lo más alto que aguanta sin tirones en esta zona.",
+            { Cap: { } now, Plan.Target: { } wanted } when now < wanted && HasItsLimit => "Es lo más alto que aguanta sin tirones en esta zona.",
             { Cap: { } now, Plan.Target: { } wanted } when now < wanted => $"No aguanta {wanted} FPS, así que lo mantengo en {now}. {Diagnosis.WhatLimits(live.Stats, wanted)}",
             _ => Diagnosis.WhatLimits(live.Stats, live.Plan.Target),
         };

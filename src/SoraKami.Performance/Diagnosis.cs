@@ -1,3 +1,5 @@
+using SoraKami.Games;
+
 namespace SoraKami.Performance;
 
 /// <param name="Differences">What changed since the good day, most likely cause first.</param>
@@ -20,8 +22,8 @@ public static class Diagnosis
             .OrderByDescending(s => s.Stats.CapableFps)
             .ToArray();
         // With other graphics it is as if it were another game, whatever else may have changed.
-        bool others = good.Any(s => s.Conditions.Graphics is not null && !SameGraphics(s.Conditions, today.Conditions));
-        good = [.. good.Where(s => SameGraphics(s.Conditions, today.Conditions))];
+        bool others = good.Any(s => s.Conditions.Graphics is not null && !Same(s.Conditions.Graphics, today.Conditions.Graphics));
+        good = [.. good.Where(s => Same(s.Conditions.Graphics, today.Conditions.Graphics))];
         if (good.Length == 0 && others && today.Conditions.Graphics is not null)
             return new($"Va a {today.Stats.AvgFps:0} FPS. {WhatLimits(today.Stats, today.ChosenFps)} Han cambiado los gráficos{In(today.Conditions.Mode)}, así que no lo comparo con las partidas de antes.", []);
         if (good.Length == 0)
@@ -60,13 +62,21 @@ public static class Diagnosis
         static bool same(IReadOnlyList<string>? a, IReadOnlyList<string>? b) => (a ?? []).Order().SequenceEqual((b ?? []).Order());
     }
 
+    /// <summary>The FPS that the game can go at with these graphics and this power, as the last time it was played like that. Null if it has not been.</summary>
+    /// <param name="graphics">As in <see cref="Conditions.Graphics"/>.</param>
+    public static double? Expected(IEnumerable<Session> history, IReadOnlyDictionary<Option, string>? graphics, DriverState driver, bool onBattery) =>
+        history.LastOrDefault(s => s.Minutes >= MinMinutes && s.Stats.CapableFps > 0 && s.Conditions.OnBattery == onBattery && s.Conditions.Watts is null // with fewer it is not known what it can do
+            && Same(s.Conditions.Graphics, graphics) && Same(s.Conditions.Driver.Rsr, driver.Rsr) && Same(s.Conditions.Driver.Afmf, driver.Afmf))?.Stats.CapableFps;
+
+    private static bool Same(Setting? a, Setting? b) => (a?.On ?? false) == (b?.On ?? false);
+
     // What nobody could read may be the same.
     private static bool Another(string? a, string? b) => a != b && a is not (null or "?") && b is not (null or "?");
 
     private static string In(PlayMode? mode) => mode switch { PlayMode.Performance => ", ahora en Rendimiento", PlayMode.Quality => ", ahora en Calidad", _ => "" };
 
-    private static bool SameGraphics(Conditions a, Conditions b) => a.Graphics is null || b.Graphics is null ? a.Graphics is null && b.Graphics is null
-        : a.Graphics.Count == b.Graphics.Count && a.Graphics.All(o => b.Graphics.GetValueOrDefault(o.Key) == o.Value);
+    private static bool Same(IReadOnlyDictionary<Option, string>? a, IReadOnlyDictionary<Option, string>? b) => a is null || b is null ? a is null && b is null
+        : a.Count == b.Count && a.All(o => b.GetValueOrDefault(o.Key) == o.Value);
 
     private static bool SameFrameGeneration(Conditions a, Conditions b) =>
         (a.Driver.Afmf?.On ?? false) == (b.Driver.Afmf?.On ?? false)

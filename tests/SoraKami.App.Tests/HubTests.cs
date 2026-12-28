@@ -287,6 +287,7 @@ public class HubTests
         Assert.True(s.Hub.Saved("full").Low);
         now = s.Hub.SituationOf(game, Assert.Fail);
         s.Hub.Carry(game, new(Goal.Other, now.Plan with { Target = 40 }, new Dictionary<Option, string>()), now); // as when it is said out loud
+        Assert.Equal(PlayMode.Performance, s.Hub.Saved("full").Mode); // its graphics are still there
         Assert.True(s.Hub.Saved("full").Low);
     }
 

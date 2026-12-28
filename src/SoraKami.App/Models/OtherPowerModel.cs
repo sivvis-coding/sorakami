@@ -11,6 +11,10 @@ public interface ILimits
     bool Is30 { get; }
     bool Is40 { get; }
     bool Is60 { get; }
+    bool IsMost { get; }
+    /// <summary>What the screen admits, if it is more than the rest.</summary>
+    int Most { get; }
+    bool HasMost { get; }
     bool IsCustom { get; }
     bool IsFree { get; }
     int Custom { get; }
@@ -37,7 +41,10 @@ public sealed partial class OtherPowerModel(GameHub hub, KnownGame game, Action<
     public bool Is30 => There.Target == 30;
     public bool Is40 => There.Target == 40;
     public bool Is60 => There.Target == 60;
-    public bool IsCustom => There.Target is { } fps && !PerformanceModel.Presets.Contains(fps);
+    public bool IsMost => HasMost && There.Target == Most;
+    public int Most => PerformanceModel.MostOf(hub);
+    public bool HasMost => Most > 60;
+    public bool IsCustom => There.Target is { } fps && fps != Most && !PerformanceModel.Presets.Contains(fps);
     public bool IsFree => There.Target is null;
     public int Custom { get; private set; } = 45;
     public bool Auto => There.Auto;
@@ -47,7 +54,7 @@ public sealed partial class OtherPowerModel(GameHub hub, KnownGame game, Action<
     public bool Saving => There.Saving;
     public string SavingText => Saving ? "Ahorrar vatios: sí" : "Ahorrar vatios: no";
 
-    [RelayCommand] private void Pick(string fps) => Change(there => there.At(fps switch { "free" => null, "custom" => Custom, _ => int.Parse(fps) }));
+    [RelayCommand] private void Pick(string fps) => Change(there => there.At(fps switch { "free" => null, "custom" => Custom, "most" => Most, _ => int.Parse(fps) }));
     [RelayCommand]
     private void Step(string by)
     {
