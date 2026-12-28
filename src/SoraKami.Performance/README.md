@@ -28,4 +28,8 @@ The panel needs the opposite: over a game in exclusive full screen it cannot be.
 - **Without borders**, if the game has a limit of its own that SoraKami can read, or the player wants none.
 - **Exclusive full screen**, if in a window it has been seen to ignore the limit and none of its own is known.
 
-**Still to be tried on the handheld:** Dead Cells in exclusive full screen with 40, which should hold, and the same without Lossless Scaling open. Radeon Chill with the same minimum and maximum is another way to limit, but it turns Anti-Lag and Boost off, and players do not agree on whether it works without borders, so it is not used.
+With v0.4.0 Dead Cells went at 120 in a window and at 40 in exclusive full screen, both with the limit in 40 and without Lossless Scaling open.
+
+ADLX does not always say the limit there is: once another process has changed it, the objects that were already open go on giving the one from before. So the one that the player picks is always sent, whatever is read. That somebody else has changed it may go unseen. **Still to be tried:** whether asking the same session for the object of the limit again gives the real one.
+
+**Still to be tried on the handheld:** Radeon Chill with the same minimum and maximum is another way to limit, but it turns Anti-Lag and Boost off, and players do not agree on whether it works without borders, so it is not used.

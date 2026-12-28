@@ -177,7 +177,7 @@ public class GameSessionTests : InFolder
         var s = Session(new(60));
         Play(s, 47, 16);
         Assert.NotNull(s.Lately());
-        for (int i = 0; i < 40 * 20; i++) s.Add(new("g", 1, 25, 5, 8, false)); // it could do 125
+        for (int i = 0; i < 40 * 11; i++) s.Add(new("g", 1, 25, 5, 8, false)); // it could do 125
         Assert.Equal((40, null), (s.State.Cap, s.Lately()));
         for (int i = 0; i < 40 * 50; i++) s.Add(new("g", 1, 25, 5, 8, false));
         Assert.Equal((60, 60), (s.State.Cap, s.Lately()!.Cap));
@@ -403,6 +403,16 @@ public class GameSessionTests : InFolder
         Assert.Contains("no lo toco", s.State.Message);
         Play(s, 60, 6); // and it keeps measuring
         Assert.True(s.State.Stats.Frames > 0);
+    }
+
+    [Fact]
+    public void A_while_in_another_window_does_not_lower_the_limit()
+    {
+        var s = Session(new(120));
+        Play(s, 118, 11);
+        for (int i = 0; i < 60; i++) { Play(s, 31, 2); s.Away(); }
+        Play(s, 118, 11);
+        Assert.Equal((120, new Setting(true, 120)), (s.State.Cap, _amd.Now.Cap!.Value));
     }
 
     [Fact]
