@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:m="using:SoraKami.App.Models" xmlns:w="using:SoraKami.Windows" xmlns:v="using:SoraKami.App.Views" x:Class="SoraKami.App.Views.SettingsView" x:DataType="m:SettingsModel">
+             xmlns:a="using:SoraKami.App" xmlns:m="using:SoraKami.App.Models" xmlns:w="using:SoraKami.Windows" xmlns:v="using:SoraKami.App.Views" x:Class="SoraKami.App.Views.SettingsView" x:DataType="m:SettingsModel">
   <Grid RowDefinitions="Auto,Auto,*">
     <Border Classes="tabs">
       <Grid ColumnDefinitions="Auto,*" Margin="30,18,30,4">
@@ -32,6 +32,15 @@
             <Button Classes="main" Content="{Binding RecommendedText}" Command="{Binding UseRecommendedCommand}" HorizontalAlignment="Left" />
           </StackPanel>
           <TextBlock Classes="note" Text="{Binding HeardText}" IsVisible="{Binding HeardText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Al llamarme jugando, salgo" />
+          <WrapPanel ItemSpacing="14" LineSpacing="14">
+            <Button Content="Pequeño, a un lado" Classes.chosen="{Binding ComesSmall}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Small}" />
+            <Button Content="Entero" Classes.chosen="{Binding ComesWhole}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Whole}" />
+            <Button Content="Como la última vez" Classes.chosen="{Binding ComesAsLast}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.AsLast}" />
+          </WrapPanel>
+          <TextBlock Classes="note" Text="Para hablarme salgo siempre pequeño. De uno a otro se pasa con «Abrir entero» y «Hacer pequeño»." />
         </StackPanel></Border>
         <Border Classes="card"><StackPanel Spacing="12">
           <TextBlock Classes="title" Text="Biblioteca" />

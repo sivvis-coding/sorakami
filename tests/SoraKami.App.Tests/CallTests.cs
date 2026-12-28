@@ -121,42 +121,173 @@ public class CallTests
         Assert.Equal(Calls.Default, s.Hub.Calls);
     }
 
-    [AvaloniaFact]
-    public void The_panel_and_the_window_are_never_one_over_the_other()
+    /// <summary>Which of the two is there. It fails if both are.</summary>
+    private static string There(Stage s)
     {
-        using var s = new Stage().Show();
-        var whole = s.Window!;
+        s.Settle();
+        Assert.False(s.Whole.IsVisible && s.Panel.IsVisible, "Both are there");
+        return s.Whole.IsVisible ? "whole" : s.Panel.IsVisible ? "small" : "none";
+    }
+
+    /// <summary>With both and none of them on the screen.</summary>
+    private static Stage Two(bool playing = true, Comes how = Comes.Small)
+    {
+        var s = new Stage();
+        s.Hub.OverGame = new(how);
+        if (playing) s.StartGame("Full");
         s.ShowWidget();
-        var panel = (WidgetWindow)s.Window!;
-        panel.Leave();
-        int opened = 0;
+        s.Panel.Leave();
+        s.GivenBack.Clear();
+        Assert.NotNull(s.Sizes);
+        Assert.Equal("none", There(s));
+        return s;
+    }
+
+    [AvaloniaFact]
+    public void The_panel_and_the_window_are_never_there_at_the_same_time()
+    {
+        using var s = Two(playing: false);
         // It says which one has come, so that a call that only puts something away is not taken for one that has failed.
-        void Call(bool playing)
+        string Call()
         {
-            var brought = panel.Call(CallFor.Open, whole, playing, () => { opened++; whole.Show(); whole.Activate(); });
-            s.Settle();
-            Assert.Equal(whole.IsVisible ? whole : panel.IsVisible ? panel : null, brought);
+            var brought = s.Sizes.Call(CallFor.Open);
+            var there = There(s);
+            Assert.Equal(there switch { "whole" => s.Whole, "small" => s.Panel, _ => null }, brought);
+            return there;
         }
+        Assert.Equal(("whole", "none", "whole"), (Call(), Call(), Call())); // nothing to be beside of
+        Assert.Empty(s.GivenBack);
+        s.StartGame("Full");
+        Assert.Equal(("none", (nint)5), (Call(), Assert.Single(s.GivenBack))); // the window is in front: back to the game
+        Assert.Equal(("small", "none"), (Call(), Call()));
 
-        whole.Activate();
-        s.Settle();
-        Call(playing: true); // the window is in front: back to the game
-        Assert.Equal((false, false), (whole.IsVisible, panel.IsVisible));
-        Call(playing: true);
-        Assert.Equal((false, true), (whole.IsVisible, panel.IsVisible));
-        Call(playing: true);
-        Assert.Equal((false, false, 0), (whole.IsVisible, panel.IsVisible, opened));
-        Call(playing: false); // nothing to be beside of
-        Assert.Equal((true, false, 1), (whole.IsVisible, panel.IsVisible, opened));
-        Call(playing: false);
-        Assert.Equal((false, false, 1), (whole.IsVisible, panel.IsVisible, opened));
+        // From wherever it is brought, with the window in front or behind the game.
+        void Brings(Action bring, bool active)
+        {
+            if (active) s.Sizes.Open(); else s.Whole.Show();
+            Assert.Equal(("whole", active), (There(s), s.Whole.IsActive));
+            bring();
+            Assert.Equal("small", There(s));
+            s.Panel.Leave();
+            Assert.Equal("none", There(s)); // and the window does not come out by itself over the game
+        }
+        foreach (var active in new[] { true, false })
+        {
+            s.Whole.ShowActivated = active;
+            foreach (var bring in new Action[] { s.Sizes.Bring, s.Sizes.Toggle, s.Sizes.Shrink, () => s.Sizes.Call(CallFor.Talk) }) Brings(bring, active);
+        }
+        Brings(() => s.Sizes.Call(CallFor.Open), active: false); // with it in front, it is to go away
 
-        // With the window left behind the game, putting the panel away does not bring it.
-        whole.Show();
-        panel.Toggle();
-        s.Settle();
-        Assert.Null(panel.Call(CallFor.Open, whole, playing: true, () => opened++));
-        Assert.Equal((true, false, 1), (whole.IsVisible, panel.IsVisible, opened));
+        s.Sizes.Bring();
+        foreach (var open in new Action[] { s.Sizes.Open, s.Sizes.Grow })
+        {
+            s.GivenBack.Clear();
+            open();
+            Assert.Equal(("whole", 0), (There(s), s.GivenBack.Count)); // the game does not come out only to go again
+            s.Sizes.Shrink();
+        }
+        s.Sizes.OpenLater(); // there is something to see there, when they finish here
+        Assert.Equal("small", There(s));
+        s.Panel.Leave();
+        Assert.Equal("whole", There(s));
+    }
+
+    [AvaloniaFact]
+    public void Without_a_game_whoever_talks_goes_back_to_where_they_were()
+    {
+        using var s = Two(playing: false);
+        s.Sizes.Open();
+        s.Sizes.Call(CallFor.Talk);
+        Assert.Equal("small", There(s));
+        s.Panel.Leave();
+        Assert.Equal("whole", There(s));
+        s.Sizes.Bring(); // from Game Bar, with nothing to be beside of
+        Assert.Equal("whole", There(s));
+        s.Whole.Hide();
+        s.Sizes.Bring();
+        Assert.Equal("small", There(s));
+    }
+
+    [AvaloniaTheory, InlineData(Comes.Small), InlineData(Comes.Whole), InlineData(Comes.AsLast)]
+    public void Over_a_game_it_comes_in_the_size_that_the_player_wants(Comes how)
+    {
+        using var s = Two(how: how);
+        string first = how == Comes.Whole ? "whole" : "small";
+        s.Sizes.Call(CallFor.Open);
+        Assert.Equal(first, There(s));
+        if (first == "whole") s.Sizes.ToGame(); else { s.Sizes.Grow(); s.Sizes.ToGame(); }
+        Assert.Equal(("none", (nint)5), (There(s), s.GivenBack[^1]));
+        using var later = new GameHub(s.Handheld, []);
+        Assert.Equal(how != Comes.Small, later.OverGame.Whole);
+        s.Sizes.Bring(); // the same from Game Bar
+        Assert.Equal(how == Comes.Small ? "small" : "whole", There(s));
+        if (how == Comes.AsLast) s.Sizes.Shrink();
+        s.Sizes.Call(CallFor.Talk); // but only the panel listens
+        Assert.Equal("small", There(s));
+        s.Panel.Leave();
+        s.Sizes.Call(CallFor.Open);
+        Assert.Equal(first, There(s));
+    }
+
+    [AvaloniaFact]
+    public void From_one_size_to_the_other_the_player_stays_where_they_were()
+    {
+        using var s = Two();
+        s.InWhole.ToSettingsCommand.Execute(null);
+        s.Sizes.Call(CallFor.Open);
+        s.Press(Pad.RB);
+        Assert.True(s.Widget.OnTrophies);
+        s.Until(() => s.Widget.Game!.Trophies.Rows.Count == 3);
+        s.Tap("Siguiente");
+        var trophy = s.Widget.Game!.Trophies.Selected!.Id;
+        s.Tap("Abrir entero");
+        s.To(s.Whole);
+        Assert.Equal(("whole", "Full", 2, trophy), (There(s), s.Game.Name, s.Game.Tab, s.Game.Trophies.Selected!.Id));
+        s.Shot("whole-over-game");
+        s.Game.Trophies.Move(1);
+        trophy = s.Game.Trophies.Selected!.Id;
+        s.Tap("Hacer pequeño");
+        s.To(s.Panel);
+        Assert.Equal(("small", true, trophy), (There(s), s.Widget.OnTrophies, s.Widget.Game!.Trophies.Selected!.Id));
+
+        // What is only in one of them is not a place in the other.
+        s.Press(Pad.RB);
+        Assert.True(s.Widget.OnAssistant);
+        s.Sizes.Grow();
+        Assert.Equal(("whole", 2), (There(s), ((GameModel)s.InWhole.Screen).Tab)); // as it was left
+        ((GameModel)s.InWhole.Screen).Tab = 1;
+        s.Sizes.Shrink();
+        Assert.Equal(("small", true), (There(s), s.Widget.OnPerformance));
+        s.Sizes.Grow();
+        Assert.Equal(("whole", 0), (There(s), ((GameModel)s.InWhole.Screen).Tab));
+    }
+
+    [AvaloniaFact]
+    public void From_the_whole_window_there_is_a_way_back_to_the_game_wherever_they_are()
+    {
+        using var s = Two(how: Comes.Whole);
+        void Again(Action go)
+        {
+            s.Sizes.Open();
+            s.To(s.Whole);
+            go();
+            Assert.Equal(("none", (nint)5), (There(s), s.GivenBack[^1]));
+            s.GivenBack.Clear();
+        }
+        Again(() => s.Tap("Volver al juego"));
+        Again(() => s.Press(Pad.X));
+        Again(() => s.Press(Pad.B, Pad.B)); // through the list
+        Again(() => s.Press(Pad.B, Pad.X)); // the button of the footer is what is chosen, and no other game
+        Again(() => { s.Press(Pad.B); s.Window!.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is GameTile { Open: true }).Focus(); s.Press(Pad.X); });
+        Again(() => { s.Main.ToSettingsCommand.Execute(null); s.Settle(); s.Shot("settings-playing"); s.Tap("Volver al juego"); });
+        Assert.Empty(s.Handheld.Opened);
+
+        s.CloseGame();
+        s.Sizes.Open();
+        s.To(s.Whole);
+        Assert.False(s.Main.Playing || s.Main.AtOpenGame);
+        s.Main.ToLibraryCommand.Execute(null);
+        Assert.False(s.Main.CanGoBack);
     }
 
     [AvaloniaTheory, InlineData(true), InlineData(false)]
@@ -191,6 +322,6 @@ public class CallTests
         s.StartGame("Full");
         s.ShowWidget();
         s.Widget.OpenAppCommand.Execute(null);
-        Assert.Equal((false, 1, 0), (s.Window!.IsVisible, s.TimesOpened, s.GivenBack.Count));
+        Assert.Equal((false, true, 0), (s.Window!.IsVisible, s.Whole.IsVisible, s.GivenBack.Count));
     }
 }

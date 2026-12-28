@@ -305,6 +305,14 @@ public sealed class GameHub : IDisposable
     }
     private Calls? _calls;
 
+    private string OverGamePath => Path.Combine(Handheld.DataFolder, "over-game.json");
+    public OverGame OverGame
+    {
+        get => _overGame ??= SafeFile.Read<OverGame>(OverGamePath) is { IsFine: true } saved ? saved : new();
+        set { if (value == OverGame) return; SafeFile.Write(OverGamePath, value); _overGame = value; }
+    }
+    private OverGame? _overGame;
+
     private string XboxStartPath => Path.Combine(Handheld.DataFolder, "started-in-xbox-mode");
     /// <summary>Windows has opened it in Xbox mode since the player asked for it. Whether it is on that list cannot be asked, but this is better: it has worked.</summary>
     public bool StartedInXboxMode

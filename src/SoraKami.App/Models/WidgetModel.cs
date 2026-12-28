@@ -17,6 +17,14 @@ public sealed partial class WidgetModel : ObservableObject
     [ObservableProperty] public partial string Toast { get; private set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(OnPerformance), nameof(OnTrophies), nameof(OnAssistant))] public partial int Tab { get; private set; }
     public bool HasGame => Game is not null;
+    /// <summary>Where the player is, or null if that is only here.</summary>
+    public Place? Place => OnPerformance || OnTrophies ? new(OnTrophies, Game!.Trophies.Selected?.Id) : null;
+    public void Go(Place? place)
+    {
+        if (!HasGame || place is null) return;
+        Pick(place.Trophies ? "1" : "0");
+        if (place.Trophies) Game!.Trophies.Go(place.Trophy);
+    }
     public string BackText => HasGame ? "Volver" : "Cerrar";
     public string Name => Game?.Name ?? "Ningún juego abierto";
     public bool OnPerformance => HasGame && Tab == 0;
@@ -27,7 +35,7 @@ public sealed partial class WidgetModel : ObservableObject
     public ListenModel Voice { get; }
     public AssistantModel Assistant { get; }
 
-    /// <param name="openApp">Opens the whole window once the panel is out of the way.</param>
+    /// <param name="openApp">Goes on in the whole window.</param>
     public WidgetModel(GameHub hub, ListenModel voice, Action<Action> onScreen, Action hide, Action openApp)
     {
         (_hub, Voice, _hide, _openApp) = (hub, voice, hide, openApp);
@@ -139,5 +147,5 @@ public sealed partial class WidgetModel : ObservableObject
     [RelayCommand] private void Next() => Game?.Trophies.Move(1);
     [RelayCommand] private void Previous() => Game?.Trophies.Move(-1);
     [RelayCommand] private void Hide() => _hide();
-    [RelayCommand] private void OpenApp() { _openApp(); _hide(); }
+    [RelayCommand] private void OpenApp() => _openApp();
 }

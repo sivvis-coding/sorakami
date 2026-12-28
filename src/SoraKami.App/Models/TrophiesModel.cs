@@ -99,6 +99,9 @@ public sealed partial class TrophiesModel : ObservableObject
         Selected = Rows[(at + by + Rows.Count) % Rows.Count];
     }
 
+    /// <summary>To this one, if it is in the list.</summary>
+    public void Go(string? id) { if (Rows.FirstOrDefault(r => r.Id == id) is { } row) Selected = row; }
+
     [RelayCommand] private void Pick(string filter) { Filter = Enum.Parse<TrophyFilter>(filter); Show(); }
 
     [RelayCommand]

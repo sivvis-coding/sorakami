@@ -7,6 +7,7 @@
         <Border Grid.Column="1" Width="118" Height="55" Margin="16,0,0,0" CornerRadius="6" ClipToBounds="True" IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"><Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" /></Border>
         <TextBlock Grid.Column="2" Classes="big" Text="{Binding Name}" Margin="18,0" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         <Button Grid.Column="3" x:Name="PlayButton" Classes="main x" Content="Jugar" Command="{Binding PlayCommand}" IsVisible="{Binding CanPlay}" VerticalAlignment="Center" Margin="0,0,16,0" />
+        <Button Grid.Column="3" x:Name="SmallButton" Content="Hacer pequeño" Command="{Binding $parent[Window].((m:MainModel)DataContext).ShrinkCommand}" IsVisible="{Binding $parent[Window].((m:MainModel)DataContext).AtOpenGame}" VerticalAlignment="Center" Margin="0,0,16,0" />
         <Border Grid.Column="4" Classes="group" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <Button Classes.chosen="{Binding Tab, Converter={x:Static v:Is.Zero}}" Click="Go" Tag="0" AutomationProperties.Name="Rendimiento"><v:Named Icon="&#xEC4A;" Text="Rendimiento" /></Button>

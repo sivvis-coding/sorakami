@@ -143,6 +143,17 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
         SayStart();
     }
 
+    public bool ComesSmall => hub.OverGame.How == Comes.Small;
+    public bool ComesWhole => hub.OverGame.How == Comes.Whole;
+    public bool ComesAsLast => hub.OverGame.How == Comes.AsLast;
+    [RelayCommand]
+    private void Come(Comes how)
+    {
+        try { (hub.OverGame, Problems) = (hub.OverGame with { How = how }, ""); }
+        catch (Exception e) when (Trouble.Expected(e)) { Problems = Trouble.Text(e); }
+        foreach (var what in new[] { nameof(ComesSmall), nameof(ComesWhole), nameof(ComesAsLast) }) OnPropertyChanged(what);
+    }
+
     public bool FromGameBar => _fromGameBar ??= hub.Handheld.OpensFromGameBar;
     private bool? _fromGameBar;
     public string GameBarText => $"Abrirme desde Game Bar: {(FromGameBar ? "sí" : "no")}";

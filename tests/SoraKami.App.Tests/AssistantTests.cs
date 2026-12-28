@@ -477,7 +477,7 @@ public class AssistantTests
         Assert.True(Y(last, last.Bounds.Height) < buttons);
     }
 
-    private static void Call(Stage s, WidgetWindow panel, bool playing = true) { panel.Call(CallFor.Talk, s.Window!, playing, () => { }); s.Settle(); }
+    private static void Call(Stage s) { s.Sizes.Call(CallFor.Talk); s.Settle(); }
 
     [AvaloniaFact]
     public void Its_own_button_opens_the_panel_already_listening()
@@ -486,12 +486,12 @@ public class AssistantTests
         var panel = (WidgetWindow)s.Window!;
         panel.Leave();
         s.Settle();
-        Call(s, panel);
+        Call(s);
         Assert.Equal((true, true, true), (panel.IsVisible, s.Widget.OnAssistant, s.Widget.Hearing));
         s.Until(() => s.Handheld.Voice.TimesOpened == 1);
         s.Until(() => Answered(s));
         Assert.Contains("a cuarenta", It(s).Text);
-        Call(s, panel); // and again from there, without looking for anything
+        Call(s); // and again from there, without looking for anything
         s.Until(() => s.Handheld.Voice.TimesOpened == 2);
     }
 
@@ -502,7 +502,7 @@ public class AssistantTests
         var panel = (WidgetWindow)s.Window!;
         panel.Leave();
         s.Settle();
-        Call(s, panel, game);
+        Call(s);
         Assert.Equal(("Activar", 0), (It(s).Main.Text, s.Handheld.Voice.TimesOpened));
         s.Press(Pad.A);
         s.Until(() => s.Handheld.Voice.TimesOpened == 1);
@@ -514,11 +514,10 @@ public class AssistantTests
     {
         using var s = There(on: false);
         s.Handheld.Voice.Says = "ponlo a cuarenta";
-        var panel = (WidgetWindow)s.Window!;
-        Call(s, panel);
+        Call(s);
         Assert.Equal("Activar", It(s).Main.Text);
         s.Press(Pad.B);
-        Call(s, panel);
+        Call(s);
         s.Until(() => s.Handheld.Voice.TimesOpened == 1 && !s.Widget.Hearing);
         Assert.Equal(0, s.Handheld.Claudes);
     }

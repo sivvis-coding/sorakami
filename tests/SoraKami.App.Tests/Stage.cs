@@ -103,10 +103,11 @@ public sealed class Stage : IDisposable
     /// <summary>The widget and the app at the same time; <see cref="Window"/> becomes the widget.</summary>
     public Stage ShowWidget()
     {
+        if (Window is not null) _others.Add(Window);
         // Never the real windows: whoever runs the tests may be playing.
         var w = new WidgetWindow { Front = () => Front, IsPutAway = w => (!Game5 || w == 5) && (PutAway || Exclusive && Window?.IsVisible == true), GiveBack = GivenBack.Add, Fold = TimeSpan.FromMilliseconds(1), Settling = TimeSpan.FromSeconds(2) };
-        w.DataContext = new WidgetModel(Hub, Voice, OnScreen, w.Leave, () => w.Afterwards(() => TimesOpened++)) { Glance = TimeSpan.FromMilliseconds(50) };
-        Window = w;
+        w.DataContext = new WidgetModel(Hub, Voice, OnScreen, w.Leave, () => Sizes.Grow()) { Glance = TimeSpan.FromMilliseconds(50) };
+        Window = Panel = w;
         Widget.Assistant.Blink = TimeSpan.Zero;
         w.Toggle();
         Settle();
@@ -121,8 +122,30 @@ public sealed class Stage : IDisposable
     /// <summary>The window of the game is the 5, and not the one in front.</summary>
     public bool Game5;
     public List<nint> GivenBack { get; } = [];
-    /// <summary>The whole window has been asked for from the panel.</summary>
-    public int TimesOpened { get; private set; }
+    /// <summary>The whole window that goes with the panel, out of sight until somebody asks for it.</summary>
+    public MainWindow Whole
+    {
+        get
+        {
+            if (field is null) _others.Add(field = new() { DataContext = new MainModel(Hub, Voice, OnScreen) { Shown = false } });
+            return field;
+        }
+    }
+    private readonly List<Avalonia.Controls.Window> _others = [];
+    public WidgetWindow Panel { get; private set; } = null!;
+    public MainModel InWhole => (MainModel)Whole.DataContext!;
+    /// <summary>Joins them, as the app does. The window of the game is the 5 for it.</summary>
+    public Sizes Sizes
+    {
+        get
+        {
+            if (field is not null) return field;
+            field = new(Hub, Panel, Whole) { Game = () => 5 };
+            InWhole.GameAsked += field.ToGame;
+            InWhole.SmallAsked += field.Shrink;
+            return field;
+        }
+    }
 
     public void Toggle() { ((WidgetWindow)Window!).Toggle(); Settle(); }
 
@@ -162,6 +185,9 @@ public sealed class Stage : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>From here on the presses go to that one.</summary>
+    public void To(PadWindow window) { Window = window; Settle(); }
+
     public void Press(params Pad[] buttons)
     {
         foreach (var b in buttons) { Window!.Press(b); Settle(); }
@@ -200,6 +226,7 @@ public sealed class Stage : IDisposable
     public void Dispose()
     {
         Window?.Close();
+        _others.ForEach(w => w.Close());
         Hub.Dispose();
         Directory.Delete(Root, recursive: true);
     }
