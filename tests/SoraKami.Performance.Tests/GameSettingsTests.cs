@@ -291,6 +291,16 @@ public class GameSettingsTests : InFolder
     }
 
     [Fact]
+    public void What_is_already_there_can_stay_whether_the_folder_knows_it_or_not()
+    {
+        var s = Leading();
+        File.WriteAllText(File_, Led.Replace("<SCALE>65", "<SCALE>130"));
+        s.Apply(new Dictionary<Option, string>(Most("100")) { [Option.RenderScale] = "130" }); // agreed on, and taken back before it was done
+        Assert.Equal(("130", "100"), (s.Read()[Option.RenderScale], s.Read()[Option.RenderScaleMax]));
+        Assert.Throws<SettingsException>(() => s.Apply(new Dictionary<Option, string> { [Option.RenderScale] = "140" }));
+    }
+
+    [Fact]
     public void What_the_game_has_moved_can_go_back_to_a_value_that_the_folder_does_not_know()
     {
         File.WriteAllText(File_, Led);

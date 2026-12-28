@@ -240,37 +240,7 @@
     "alwaysHas": {
       "type": "array",
       "items": {
-        "enum": [
-          "preset",
-          "displayMode",
-          "vsync",
-          "hdr",
-          "frameCap",
-          "dynamicFps",
-          "frameGeneration",
-          "upscaler",
-          "upscalerQuality",
-          "sharpness",
-          "renderScale",
-          "dynamicResolution",
-          "renderScaleMin",
-          "renderScaleMax",
-          "globalIllumination",
-          "ambientOcclusion",
-          "shadows",
-          "reflections",
-          "volumetrics",
-          "effects",
-          "textures",
-          "drawDistance",
-          "animationDistance",
-          "vegetation",
-          "terrain",
-          "motionBlur",
-          "depthOfField",
-          "chromaticAberration",
-          "filmGrain"
-        ]
+        "$ref": "#/$defs/optionName"
       },
       "description": "What the game always does by itself, with no way to turn it off or no known 'off' value. Typically 'upscaler' or 'sharpness'. SoraKami then stops recommending RSR or RIS on top."
     },
@@ -393,8 +363,8 @@
             "type": "string"
           },
           "propertyNames": {
-              "$ref": "#/$defs/optionName"
-            },
+            "$ref": "#/$defs/optionName"
+          },
           "description": "Options and the value to give them."
         },
         "mod": {

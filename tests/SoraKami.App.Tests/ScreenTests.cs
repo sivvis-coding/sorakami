@@ -456,7 +456,7 @@ public class ScreenTests
         Assert.Equal((true, true, null), (tab.CanSave, tab.HasWatts, tab.WattsText));
         s.Handheld.Asus.Picked = 7;
         tab.Refresh();
-        Assert.Equal((false, true, "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. Ahora no sé en qué modo está la consola."), (tab.CanSave, tab.HasWatts, tab.WattsText));
+        Assert.Equal((false, true, "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. De otro modo no sé cuántos gasta."), (tab.CanSave, tab.HasWatts, tab.WattsText));
         s.Handheld.Power = null; // another machine
         tab.Refresh();
         Assert.False(tab.HasWatts);
@@ -528,7 +528,7 @@ public class ScreenTests
         Assert.Equal("Shadows=Q_LOW", Shadows());
         Played(62);
         Pick("Performance"); // and now that it holds
-        Assert.Equal("Shadows=Q_LOW", Shadows());
+        Assert.Equal(("Shadows=Q_LOW", true), (Shadows(), s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
         Pick("Quality");
         Pick("Performance");
         Assert.Equal("Shadows=Q_MEDIUM", Shadows()); // from the beginning

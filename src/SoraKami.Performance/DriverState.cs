@@ -20,6 +20,12 @@ public sealed record DriverState(Setting? Cap = null, Setting? Rsr = null, Setti
     /// <summary>Only the options that the other one mentions.</summary>
     internal DriverState Only(DriverState other) => Where(of => of(other) is not null);
 
+    /// <summary>Only the options that the other one has too, and in another way.</summary>
+    internal DriverState Unlike(DriverState other) => Where(of => of(this) is { } mine && of(other) is { } its && !mine.SameEffect(its));
+
+    /// <summary>Only the options of which two plans say the same.</summary>
+    internal DriverState WhereSame(GamePlan a, GamePlan b) => Where(of => of(a.Driver ?? new()) == of(b.Driver ?? new()));
+
     internal DriverState Where(Func<Func<DriverState, Setting?>, bool> keep) => new(
         keep(s => s.Cap) ? Cap : null, keep(s => s.Rsr) ? Rsr : null, keep(s => s.Ris) ? Ris : null, keep(s => s.Afmf) ? Afmf : null);
 }

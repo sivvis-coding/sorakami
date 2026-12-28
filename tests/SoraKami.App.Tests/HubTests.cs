@@ -236,13 +236,41 @@ public class HubTests
     }
 
     [AvaloniaFact]
+    public void What_the_player_changes_in_the_driver_between_two_modes_is_theirs()
+    {
+        using var s = new Stage();
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Rsr = new(true, 80), Ris = new(true, 80) };
+        s.StartGame("Full");
+        var game = Full(s.Hub);
+        // Whatever the mode does, both of them are taken away with it.
+        var now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, new(Goal.Other, now.Plan with { Target = 60, Driver = new(Rsr: new(false, 80), Ris: new(false, 80)) }, new Dictionary<Option, string>()), now, PlayMode.Performance);
+        Assert.Equal(new DriverState(Rsr: new(true, 80), Ris: new(true, 80)), s.Hub.Own(game, s.Hub.SituationOf(game, Assert.Fail)).Driver);
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Ris = new(true, 50) }; // in the panel of AMD
+        Assert.Equal(new DriverState(Rsr: new(true, 80)), s.Hub.Own(game, s.Hub.SituationOf(game, Assert.Fail)).Driver);
+    }
+
+    [AvaloniaFact]
+    public void Another_limit_does_not_forget_how_far_a_mode_had_to_go()
+    {
+        using var s = Playing();
+        var game = Full(s.Hub);
+        var now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, Proposal.For(PlayMode.Performance, now, 120, s.Hub.Own(game, now), low: true), now, PlayMode.Performance);
+        Assert.True(s.Hub.Saved("full").Low);
+        now = s.Hub.SituationOf(game, Assert.Fail);
+        s.Hub.Carry(game, new(Goal.Other, now.Plan with { Target = 40 }, new Dictionary<Option, string>()), now); // as when it is said out loud
+        Assert.True(s.Hub.Saved("full").Low);
+    }
+
+    [AvaloniaFact]
     public void What_is_taken_back_is_not_what_the_player_had()
     {
         using var s = Playing();
         var game = Full(s.Hub);
         s.Handheld.Capable = 45;
         var now = s.Hub.SituationOf(game, Assert.Fail);
-        s.Hub.Carry(game, Proposal.For(PlayMode.Quality, now, 120, own: s.Hub.Own(game, now)), now, PlayMode.Quality);
+        s.Hub.Carry(game, Proposal.For(PlayMode.Quality, now, 120, s.Hub.Own(game, now)), now, PlayMode.Quality);
         var own = s.Hub.Saved("full").Own!;
         Play(s, 190);
         Agree(s, ("para", "fluidez"), ("renderScaleMin", "25"));

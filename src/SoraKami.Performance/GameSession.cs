@@ -134,8 +134,7 @@ public sealed class GameSession
         lock (_lock)
         {
             if (_ended) return;
-            try { _power?.Restore(); }
-            catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { } // when the game is closed
+            GiveBack();
             (_watts, _enough) = (null, enough);
             Coming(); // with the plug, other programs put their own too
             SetPlan(plan, limit: false);
@@ -202,17 +201,18 @@ public sealed class GameSession
     /// <param name="again">With another limit, what was enough is not known any more.</param>
     private void Save(bool again)
     {
+        _waits = false;
         try
         {
             if (!_plan.Saving || !_measured || _power is null || _limiter != Limiter.Us || _keeper.Cap is not { } cap)
             {
                 _watts = null;
-                _power?.Restore();
+                _waits = _power?.Restore() == false;
                 return;
             }
             if (_watts is not null && !again) return;
-            _settled = 0;
-            if (_watts is not null) _power.Restore();
+            (_settled, _watts) = (0, null);
+            if (_waits = !_power.Restore() || _power.Most is null) return;
             // With one more than what was enough: it is easier to take it away than to begin short.
             _watts = _power.Most is { } most ? new(_power.Least, most, _enough is { } e && e.Fps == cap ? e.Watts + 1 : null) : null;
             if (_watts is { Short: true } && !Lent && !_power.Write(_watts.Watts)) _watts = null;
@@ -260,9 +260,16 @@ public sealed class GameSession
     private void LeaveWatts(string why)
     {
         (_watts, _message) = (null, why);
-        try { _power?.Restore(); }
-        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { } // when the game is closed
+        GiveBack();
     }
+
+    private void GiveBack()
+    {
+        try { _owed = _power?.Restore() == false; }
+        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { _owed = false; } // when the game is closed
+    }
+    private bool _owed; // the watts have to go back, and nobody could tell the mode
+    private bool _waits; // the same, and then they may be saved again
 
     /// <summary>The fewest watts with which it holds that limit, once they are known.</summary>
     public (int Fps, int Watts)? Enough { get { lock (_lock) return _watts is { Found: true } w && _keeper.Cap is { } cap ? (cap, w.Watts) : null; } }
@@ -278,9 +285,7 @@ public sealed class GameSession
             Coming();
             if (panel) { Return(); return; }
             if (++_gone != LooksToLend || _watts is null) return;
-            // What they have gone to may need them.
-            try { _power?.Restore(); }
-            catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { } // when the game is closed
+            GiveBack(); // what they have gone to may need them
             State = State with { Watts = null, Found = false };
         }
     }
@@ -314,7 +319,14 @@ public sealed class GameSession
     {
         lock (_lock)
         {
-            if (_ended || _quiet is not { } looks) return;
+            if (_ended) return;
+            if (_owed) GiveBack();
+            if (_waits)
+            {
+                Save(again: true);
+                _watts?.Again(); // part of this window was without them
+            }
+            if (_quiet is not { } looks) return;
             _quiet = looks + 1;
             if (_quiet != LooksToPause) return;
             _windows.Clear();
@@ -411,7 +423,7 @@ public sealed class GameSession
             }
             finally
             {
-                try { _power?.Restore(); }
+                try { _power?.Restore(last: true); }
                 finally { _driver?.Restore(); }
             }
         }

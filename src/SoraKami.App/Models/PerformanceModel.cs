@@ -271,7 +271,7 @@ public sealed partial class PerformanceModel : ObservableObject
     /// <summary>The same, though now nobody knows the mode of the console, and it has to be said why there is no button.</summary>
     public bool HasWatts => Plan.Target is not null && _hub.Handheld.Power is not null;
     /// <summary>What has been found, or whether it is worth looking.</summary>
-    public string? WattsText => !HasWatts ? null : !CanSave ? "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. Ahora no sé en qué modo está la consola." : Session is { } s ? s.State switch
+    public string? WattsText => !HasWatts ? null : !CanSave ? "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. De otro modo no sé cuántos gasta." : Session is { } s ? s.State switch
         {
             { Watts: { } watts, Found: true, Cap: { } cap } => $"Te basta con {watts} W para ir a {cap} FPS.",
             { Watts: { } watts } => $"Buscando los vatios justos: ahora {watts} W.",
@@ -301,10 +301,10 @@ public sealed partial class PerformanceModel : ObservableObject
     public bool More { get => _hub.MoreOptions; private set { _hub.MoreOptions = value; OnPropertyChanged(); } }
     [RelayCommand] private void ToggleMore() => More = !More;
 
-    private (Proposal What, bool Low) For(PlayMode mode, Situation now)
+    private Proposal For(PlayMode mode, Situation now)
     {
         var (hz, own) = (_hub.Handheld.RefreshHz(), _hub.Own(_game, now));
-        return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now), _hub.Saved(_game.Profile.Id).Low, own) : (Proposal.For(mode, now, hz, own: own), false);
+        return mode == PlayMode.Performance && IsPerformance ? Proposal.Again(now, hz, IsShort(now), _hub.Saved(_game.Profile.Id).Low, own) : Proposal.For(mode, now, hz, own);
     }
     private bool IsShort(Situation now) => _hub.Tried(_game) && now.Stats.Frames > 0 && !now.Stats.Reaches(Advisor.Smooth);
 
@@ -314,8 +314,7 @@ public sealed partial class PerformanceModel : ObservableObject
         var (picked, now) = (Enum.Parse<PlayMode>(mode), _hub.SituationOf(_game, _say));
         try
         {
-            var (what, low) = For(picked, now);
-            _hub.Carry(_game, what, now, picked, low);
+            _hub.Carry(_game, For(picked, now), now, picked);
             if (Session?.Failed is { } failed) _say(failed);
         }
         catch (Exception e) when (Trouble.Expected(e)) { _say(Trouble.Text(e)); }
@@ -329,17 +328,17 @@ public sealed partial class PerformanceModel : ObservableObject
         var better = saved.Mode is not { } wanted ? null
             : _game.Profile.Recipes.GetValueOrDefault(wanted == PlayMode.Quality ? Games.Symptom.Blurry : Games.Symptom.Stutter)?.Select(r => r.Mod).FirstOrDefault(m => m is not null);
         BetterMod = _game.Profile.Mods.FirstOrDefault(m => m.Id == better && !now.Mods.Contains(m.Id))?.Name is { } name ? $"Con el mod {name} iría mejor" : null;
-        bool untold = !_hub.Tried(_game) || now.Stats.Frames == 0;
+        bool untold = !_hub.Tried(_game) || now.Stats.Frames == 0, isShort = !untold && !now.Stats.Reaches(Advisor.Smooth);
         ModeText = saved.Mode switch
         {
             null => "Elige uno y yo me encargo del resto.",
             _ when saved.Later is not null && Session is not null => "Los FPS, ya. Los gráficos cambian en cuanto cierres el juego.",
             // That stays for as long as it is in their hands. Measured or not, it takes as many lines.
-            { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : IsShort(now) ? "bajo" : "medio")} en su menú, si tiene esa opción. "
+            { } mode when !known => $"No sé cambiar los gráficos de este juego: ponlos en {(mode == PlayMode.Quality ? "alto" : isShort || saved.Low ? "bajo" : "medio")} en su menú, si tiene esa opción. "
                 + (untold ? "De los FPS me encargo yo." : $"Ahora va a {now.Stats.AvgFps:0} FPS."),
             _ when untold => "Listo. Juega un rato y te digo cómo va.",
-            PlayMode.Performance when IsShort(now) && Proposals.Changes(For(PlayMode.Performance, now).What, now) is not ([], []) => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
-            PlayMode.Performance when IsShort(now) => $"Este juego da para {now.Stats.AvgFps:0} FPS como mucho.",
+            PlayMode.Performance when isShort && Proposals.ChangesAny(For(PlayMode.Performance, now), now) => $"Va a {now.Stats.AvgFps:0} FPS. Pulsa Rendimiento otra vez y le saco más.",
+            PlayMode.Performance when isShort => $"Este juego da para {now.Stats.AvgFps:0} FPS como mucho.",
             PlayMode.Performance => $"Va a {now.Stats.AvgFps:0} FPS.",
             _ when now.Stats.Reaches(Advisor.Smooth) => "Va a 60 FPS también en Calidad.",
             _ when !now.Stats.Reaches(TargetKeeper.Floor) => $"En Calidad se queda en {now.Stats.AvgFps:0} FPS. Le va mejor Rendimiento.",

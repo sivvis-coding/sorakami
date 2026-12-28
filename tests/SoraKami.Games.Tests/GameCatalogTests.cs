@@ -239,7 +239,7 @@ public class GameCatalogTests
         Assert.All(options.EnumerateObject(), p => Assert.NotEmpty(p.Value.GetProperty("description").GetString()!));
     }
 
-    [Theory, InlineData("game", 2), InlineData("mods", 1)]
+    [Theory, InlineData("game", 1), InlineData("mods", 1)]
     public void Every_list_of_options_in_the_schemas_has_them_all(string schema, int lists)
     {
         var all = Enum.GetNames<Option>().Select(JsonNamingPolicy.CamelCase.ConvertName).ToHashSet();

@@ -13,7 +13,8 @@ public sealed record Stretch(IReadOnlyList<FrameStats> Minutes, int? Wanted, int
 /// <param name="What">What has changed, for the player.</param>
 /// <param name="OldPlan">To take it back: how the limit and the driver were,</param>
 /// <param name="OldSet">and the options of the game that have changed.</param>
-public sealed record Trial(Goal Goal, Stretch Before, IReadOnlyList<string> What, GamePlan OldPlan, IReadOnlyDictionary<Option, string> OldSet)
+/// <param name="OldOwn">How the game was without any mode, as it was known then.</param>
+public sealed record Trial(Goal Goal, Stretch Before, IReadOnlyList<string> What, GamePlan OldPlan, IReadOnlyDictionary<Option, string> OldSet, Own? OldOwn = null)
 {
     /// <summary>Minutes of play that it takes to tell, before and after.</summary>
     public const int Enough = 3;
@@ -26,14 +27,14 @@ public sealed record Trial(Goal Goal, Stretch Before, IReadOnlyList<string> What
     /// <summary>Null if there would be no telling whether it has helped, or there was not enough play before.</summary>
     /// <param name="measured">With the plan there is now.</param>
     /// <param name="earlier">A change that nobody has judged yet. From now on they are judged together.</param>
-    public static Trial? Of(Proposal proposal, Situation now, Stretch? measured, Trial? earlier = null)
+    public static Trial? Of(Proposal proposal, Situation now, Stretch? measured, Trial? earlier = null, Own? own = null)
     {
         if ((earlier?.Before ?? measured) is not { } before || before.Minutes.Count < Enough || !CanTell(proposal, now)) return null;
         var (atOnce, later) = Proposals.Changes(proposal, now);
         var set = proposal.Set.Keys.Where(now.Settings.ContainsKey).ToDictionary(o => o, o => now.Settings[o]);
         // With the driver as it is going to be: if it is in another way when this is judged, that is not because of the change.
         var conditions = before.Conditions with { Driver = (proposal.Plan.Driver ?? new()).Or(before.Conditions.Driver) };
-        return new(proposal.Goal, before with { Minutes = [.. before.Minutes.TakeLast(AtMost)], Conditions = conditions }, [.. earlier?.What ?? [], .. atOnce, .. later], earlier?.OldPlan ?? now.Plan, set.With(earlier?.OldSet));
+        return new(proposal.Goal, before with { Minutes = [.. before.Minutes.TakeLast(AtMost)], Conditions = conditions }, [.. earlier?.What ?? [], .. atOnce, .. later], earlier?.OldPlan ?? now.Plan, set.With(earlier?.OldSet), earlier is null ? own : earlier.OldOwn);
     }
 
     /// <returns>Null while there is not enough to tell.</returns>

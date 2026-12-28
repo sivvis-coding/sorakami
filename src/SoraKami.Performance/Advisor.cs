@@ -67,17 +67,16 @@ public static class Advisor
 
     /// <summary>What a mode is made of. As in <see cref="Advise"/>, the first ones are the most important.</summary>
     /// <param name="s">With the FPS of that mode.</param>
-    /// <param name="short">It has been played like this already, also with frames in between if there can be, and it was not enough.</param>
-    public static IReadOnlyList<Advice> For(PlayMode mode, Situation s, bool @short = false)
+    /// <param name="low">It has been played like this already, also with frames in between if there can be, and it was not enough.</param>
+    public static IReadOnlyList<Advice> For(PlayMode mode, Situation s, bool low = false)
     {
         List<Advice> all = [.. Clashes(s).Select(c => Alone(s, c)), .. Limit(s)];
         if (mode == PlayMode.Performance)
         {
             // First what gives FPS for little: scaling, and frames in between if there are enough real ones.
             if (Upscaling(s) is { } scale) all.Add(Alone(s, new("Activa el escalado del juego", "", Set: scale)));
-            var between = s.Stats.Reaches(Smooth) ? [] : Generation(s).Where(a => a is { Set: not null } or { Driver: not null }).Select(a => Alone(s, a)).ToArray();
-            all.AddRange(between);
-            all.Add(new("Baja los gráficos", "", Set: Proposals.At(@short ? Level.Low : Level.Medium, s, atMost: true)));
+            if (!s.Stats.Reaches(Smooth)) all.AddRange(Generation(s).Where(a => a is { Set: not null } or { Driver: not null }).Select(a => Alone(s, a)));
+            all.Add(new("Baja los gráficos", "", Set: Proposals.At(low ? Level.Low : Level.Medium, s, atMost: true)));
         }
         else
         {
@@ -87,7 +86,7 @@ public static class Advisor
             all.Add(new("Sube los gráficos", "", Set: Proposals.At(Level.High, s)));
             all.AddRange(Recipe(s, Symptom.Blurry).Where(a => a.Set is not null));
         }
-        if (Dynamic(s, Smooth) is { } dynamic) all.Add(new("Ajusta la resolución dinámica", "", Set: dynamic));
+        if (Dynamic(s) is { } dynamic) all.Add(new("Ajusta la resolución dinámica", "", Set: dynamic));
         all.AddRange(Screen(s).Where(a => a.Set is not null));
         return all;
     }
@@ -105,11 +104,11 @@ public static class Advisor
     }
 
     // The game itself lowers the resolution, but only as much as it takes to reach those FPS.
-    private static Dictionary<Option, string>? Dynamic(Situation s, int fps)
+    private static Dictionary<Option, string>? Dynamic(Situation s)
     {
         if (!s.Settings.ContainsKey(Option.DynamicResolution) || s.Holder(Option.DynamicResolution) is not null
             || s.Game.Settings?.Options.GetValueOrDefault(Option.DynamicResolution) is not { Values: { } values } map) return null;
-        return values.FirstOrDefault(v => v != map.Off && FpsOf(v) == fps) is { } best && !s.Is(Option.DynamicResolution, best) ? new() { [Option.DynamicResolution] = best } : null;
+        return values.FirstOrDefault(v => v != map.Off && FpsOf(v) == Smooth) is { } best && !s.Is(Option.DynamicResolution, best) ? new() { [Option.DynamicResolution] = best } : null;
     }
 
     // --- without borders or in exclusive full screen ---
@@ -304,7 +303,7 @@ public static class Advisor
 
     private static bool Has(Situation s, Option option) => s.Game.AlwaysHas.Contains(option) || s.Game.Settings?.Options.ContainsKey(option) == true;
 
-    private static bool IsOn(Situation s, Option option) => s.Game.AlwaysHas.Contains(option) ||
+    internal static bool IsOn(Situation s, Option option) => s.Game.AlwaysHas.Contains(option) ||
         s.Settings.ContainsKey(option) && s.Game.Settings?.Options.GetValueOrDefault(option)?.Off is { } off && !s.Is(option, off);
 
     internal static bool Generates(Situation s) => s.Driver.Afmf is { On: true } || s.Helpers.Contains(Helper.LosslessScaling) || IsOn(s, Option.FrameGeneration);

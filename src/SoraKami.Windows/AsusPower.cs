@@ -86,19 +86,15 @@ public sealed unsafe partial class AsusPower : IPower, IDisposable
 
     private void Put(uint device, int value)
     {
-        if (Ask(Set, device, (uint)value) != 1) throw new PowerException("La consola no me deja cambiar los vatios. Los dejo como estaban.");
-    }
-
-    private uint? Ask(uint method, uint device, uint value)
-    {
         Span<byte> asked = stackalloc byte[16], said = stackalloc byte[16];
         said.Clear();
-        BinaryPrimitives.WriteUInt32LittleEndian(asked, method);
+        BinaryPrimitives.WriteUInt32LittleEndian(asked, Set);
         BinaryPrimitives.WriteUInt32LittleEndian(asked[4..], 8); // what follows
         BinaryPrimitives.WriteUInt32LittleEndian(asked[8..], device);
-        BinaryPrimitives.WriteUInt32LittleEndian(asked[12..], value);
+        BinaryPrimitives.WriteUInt32LittleEndian(asked[12..], (uint)value);
         fixed (byte* to = asked, from = said)
-            return DeviceIoControl(_driver, Call, to, 16, from, 16, out _, 0) ? BinaryPrimitives.ReadUInt32LittleEndian(said) : null;
+            if (!DeviceIoControl(_driver, Call, to, 16, from, 16, out _, 0) || BinaryPrimitives.ReadUInt32LittleEndian(said) != 1)
+                throw new PowerException("La consola no me deja cambiar los vatios. Los dejo como estaban.");
     }
 
     public void Dispose() => _driver.Dispose();

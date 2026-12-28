@@ -55,19 +55,21 @@ internal sealed unsafe partial class RawPad : IDisposable
         return held;
     }
 
+    private readonly byte[] _data = new byte[4096]; // the same for all of them
+
     private void Keep(nint input)
     {
         const uint All = 0x10000003, OfAnother = 2;
-        uint head = (uint)sizeof(Header), size = 0;
-        if (GetRawInputData(input, All, null, ref size, head) != 0 || size < head + 8 || size > 4096) return;
-        var data = new byte[size];
-        fixed (byte* p = data)
+        uint head = (uint)sizeof(Header), size = (uint)_data.Length;
+        fixed (byte* p = _data)
         {
-            if (GetRawInputData(input, All, p, ref size, head) != data.Length) return;
+            uint got = GetRawInputData(input, All, p, ref size, head);
+            if (got == uint.MaxValue || got < head + 8) return; // it does not fit, or says nothing
             var from = (Header*)p;
+            if (_pads.TryGetValue(from->Device, out var pad) && pad.How is null) return; // not one of those
             uint each = *(uint*)(p + head), count = *(uint*)(p + head + 4);
-            if (from->Type != OfAnother || each == 0 || count == 0 || head + 8 + (ulong)each * count > size) return;
-            _last[from->Device] = data[(int)(head + 8 + each * (count - 1))..(int)(head + 8 + each * count)];
+            if (from->Type != OfAnother || each == 0 || count == 0 || head + 8 + (ulong)each * count > got) return;
+            _last[from->Device] = _data[(int)(head + 8 + each * (count - 1))..(int)(head + 8 + each * count)];
         }
     }
 

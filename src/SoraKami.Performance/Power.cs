@@ -24,7 +24,7 @@ public sealed class PowerException(string message) : DriverException(message);
 /// The only way to change the watts. It never goes over those of the mode that the player has on, and writes that mode down before the
 /// first change, so it can be put back even if the app dies in between.
 /// </summary>
-/// <param name="patience">What a mode may take to be known, as while it is being changed.</param>
+/// <param name="patience">How long the last try waits for the mode to be known.</param>
 public sealed class PowerGuard(IPower power, string undoFile, TimeSpan? patience = null)
 {
     private sealed record Undo(int Mode);
@@ -52,17 +52,21 @@ public sealed class PowerGuard(IPower power, string undoFile, TimeSpan? patience
     }
 
     /// <summary>Puts back the mode, unless somebody has picked another one: that one came with its own watts.</summary>
-    public void Restore()
+    /// <param name="last">Nobody will ask again, so it waits a little for the mode to be known, and if it is not, the one there was goes back.</param>
+    /// <returns>False if nobody can tell now which mode is on, as while it changes with the charger: the one from before would go over the new one. Ask again.</returns>
+    public bool Restore(bool last = false)
     {
         lock (_lock)
         {
-            if (!Changed) return;
-            if (SafeFile.Read<Undo>(undoFile) is { } undo && (Settled() ?? undo.Mode) == undo.Mode) power.Back(undo.Mode);
+            if (!Changed) return true;
+            var mode = last ? Settled() : power.Mode();
+            if (mode is null && !last) return false;
+            if (SafeFile.Read<Undo>(undoFile) is { } undo && (mode ?? undo.Mode) == undo.Mode) power.Back(undo.Mode);
             File.Delete(undoFile);
+            return true;
         }
     }
 
-    // With the charger the mode changes by itself, and for a moment nobody can tell which one it is. The one from before would go over the new one.
     private int? Settled()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();

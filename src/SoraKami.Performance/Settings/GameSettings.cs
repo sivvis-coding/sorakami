@@ -45,8 +45,12 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         return restored && SafeFile.Read<Undo>(_undo) is { } undo ? found.With(Back(undo, found)) : found;
     }
 
-    /// <summary>The options that are as we have left them, or as the game does because of us.</summary>
-    public IReadOnlySet<Option> Ours() => Exists && SafeFile.Read<Undo>(_undo) is { } undo ? Back(undo, All(Load().Text)).Keys.ToHashSet() : [];
+    /// <summary>The same, and which of them are as we have left them, or as the game does because of us.</summary>
+    public (IReadOnlyDictionary<Option, string> All, IReadOnlySet<Option> Ours) ReadOurs()
+    {
+        var found = Read();
+        return (found, SafeFile.Read<Undo>(_undo) is { } undo ? Back(undo, new(found)).Keys.ToHashSet() : []);
+    }
 
     private Dictionary<Option, string> All(string text)
     {
@@ -73,7 +77,7 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         var missing = changes.Keys.Where(o => file.Options.GetValueOrDefault(o) is not { } map || Find(text, map.Key) is null).ToArray();
         var there = changes.Where(c => !missing.Contains(c.Key)).ToArray();
         foreach (var (option, value) in there)
-            if (!file.Options[option].Allows(value) && earlier?.Before.GetValueOrDefault(option) != value && earlier?.Led?.GetValueOrDefault(option) != value) // what it had can always go back, whether the folder knows that value or not
+            if (!file.Options[option].Allows(value) && Find(text, file.Options[option].Key)!.Value != value && earlier?.Before.GetValueOrDefault(option) != value && earlier?.Led?.GetValueOrDefault(option) != value) // what it has or had can always be, whether the folder knows that value or not
                 throw Cannot(value);
         if (there.Length == 0) return missing;
 
@@ -84,7 +88,7 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         {
             if (Find(text, file.Options[option].Key) is not { } spot) continue;
             if (!undo.Led!.TryGetValue(option, out var had) || !IsLed(undo, option, spot.Value)) undo.Led[option] = spot.Value;
-            else if (Replace(text, spot, had) is var put && Says(put, file.Options[option].Key, had)) text = put;
+            else text = PutBack(text, option, had);
         }
         foreach (var (option, value) in there.Concat(file.WithEveryChange?.Where(w => !changes.ContainsKey(w.Key)) ?? []))
         {
@@ -128,14 +132,17 @@ public sealed class GameSettings(SettingsFile file, string path, string store, F
         else
         {
             foreach (var (option, before) in Back(undo, All(text)))
-                if (file.Options[option] is var map && Find(text, map.Key) is { } spot)
-                    text = Replace(text, spot, before) is var put && Says(put, map.Key, before) ? put : text; // better ours than one that cannot be read
+                text = PutBack(text, option, before);
             now = All(text);
             SafeFile.Write(path, Encode(text, encoding));
         }
         File.Delete(_undo);
         return [.. was.With(undo.Before).Where(w => now.TryGetValue(w.Key, out var value) && !Same(w.Key, value, w.Value)).Select(w => w.Key).Order()];
     }
+
+    // Better ours than one that cannot be read.
+    private string PutBack(string text, Option option, string value) =>
+        file.Options[option].Key is var key && Find(text, key) is { } spot && Replace(text, spot, value) is var put && Says(put, key, value) ? put : text;
 
     private bool Same(Option option, string a, string b) => a == b || file.Options.GetValueOrDefault(option)?.Same(a, b) == true;
 
