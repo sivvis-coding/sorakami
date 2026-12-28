@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using SoraKami.Assistant;
 using SoraKami.Games;
 using SoraKami.Performance;
+using SoraKami.Reports;
 using SoraKami.Voice;
 using SoraKami.Windows;
 
@@ -181,9 +182,57 @@ public sealed partial class AssistantModel : ObservableObject
     {
         var hint = _choice.Agreed ? "Pregunta o pide lo que quieras." : "Pídeme un cambio, con pocas palabras.";
         if (await _hear("Te escucho", hint, TimeSpan.FromSeconds(1.3)) is not { } words || stop.IsCancellationRequested) return null;
+        if (Dictation.Read(words) is { } note)
+        {
+            await Dictate(note.Kind, note.Text, stop);
+            return null;
+        }
         if (_game()?.Game is not { } game || _tuning.Obey(game, words, alone: !_choice.Agreed, seen => ToClaude(words, seen)) is not { } page) return words;
         _ = Tell(page);
         return null;
+    }
+
+    /// <summary>Something to note. What will be kept is seen and heard before, and only a button keeps it.</summary>
+    /// <param name="text">What they have said of it, or nothing to listen to it now.</param>
+    private async Task Dictate(ReportKind kind, string text, CancellationToken stop)
+    {
+        var facts = Task.Run(() => Facts.Now(_hub)); // how things are now, not when they say yes
+        var (title, ask, asWhat) = kind == ReportKind.Idea ? ("Apuntar una sugerencia", "¿Cuál es tu idea?", "sugerencia") : ("Apuntar un fallo", "¿Qué ha fallado?", "fallo");
+        if (text.Length == 0)
+        {
+            if (await _hear(ask, "Cuéntamelo. Después te enseño lo que voy a apuntar.", TimeSpan.FromSeconds(2)) is not { } said || stop.IsCancellationRequested) return;
+            text = said;
+        }
+        text = _hub.Reports.Clean(text);
+        bool keeping = false;
+        _ = Tell(new(title, $"«{text}»\n\n¿Lo apunto como {asWhat}? Se queda en esta consola, con los datos de cómo va el juego. No se publica nada.",
+            new("Apuntar", Keep), new("Decirlo otra vez", Again), new("No", () => Tell(null))));
+
+        async Task Keep()
+        {
+            if (keeping) return; // pressed twice
+            keeping = true;
+            Page page;
+            try
+            {
+                var now = await facts;
+                await Task.Run(() => _hub.Note(text, now, kind));
+                page = new(title, "Apuntado. Para corregirlo o publicarlo, abre la ventana entera, entra en Ajustes y pulsa «Ver los apuntados».", _speak);
+            }
+            catch (Exception e) when (Trouble.Expected(e)) { (keeping, page) = (false, new("No he podido apuntarlo", Trouble.Text(e), new("Otra vez", Keep), Right: new("No", () => Tell(null)))); }
+            await Tell(page);
+        }
+
+        async Task Again()
+        {
+            var mine = Begin();
+            try
+            {
+                await Dictate(kind, "", mine);
+                if (!mine.IsCancellationRequested) Rest();
+            }
+            catch (Exception e) when (Trouble.Expected(e)) { Fail(e, mine); }
+        }
     }
 
     /// <summary>The same words, for Claude. If it is off, the player has to decide first.</summary>
@@ -199,7 +248,7 @@ public sealed partial class AssistantModel : ObservableObject
         try
         {
             if (await Hear(stop) is { } words)
-                await Tell(new($"«{words}»", "Eso no lo entiendo yo solo. Dime «ponlo a cuarenta», «va a tirones», «se ve borroso» o «déjalo como estaba». Lo demás se lo puedes preguntar a Claude.",
+                await Tell(new($"«{words}»", "Eso no lo entiendo yo solo. Dime «ponlo a cuarenta», «va a tirones», «se ve borroso», «déjalo como estaba», «reinicia el juego» o «apunta una sugerencia». Lo demás se lo puedes preguntar a Claude.",
                     _speak, ToClaude(words)));
             else if (!stop.IsCancellationRequested) Rest();
         }

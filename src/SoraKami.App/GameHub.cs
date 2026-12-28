@@ -247,6 +247,8 @@ public sealed class GameHub : IDisposable
             return _again.Told ? CloseIt : "Cerrando el juego. Lo abro otra vez en cuanto esté.";
         }
     }
+    /// <summary>Something is waiting for the game to be closed.</summary>
+    public bool CanRestart(KnownGame game) => SessionOf(game) is not null && !Restarting && Saved(game.Profile.Id) is { Later: not null } or { Restore: true };
     private const string CloseIt = "El juego no se deja cerrar desde aquí. Ciérralo tú desde su menú, y yo lo abro otra vez con los cambios.";
     /// <summary>It is being closed to open it again.</summary>
     public bool Restarting => _again is not null;
@@ -587,9 +589,9 @@ public sealed class GameHub : IDisposable
     }
 
     /// <param name="facts">See <see cref="Facts.Now"/>.</param>
-    public void Note(string text, IReadOnlyList<string> facts)
+    public void Note(string text, IReadOnlyList<string> facts, ReportKind kind = ReportKind.Bug)
     {
-        Reports.Add(text, facts);
+        Reports.Add(text, facts, kind);
         Noted?.Invoke();
     }
 

@@ -26,7 +26,9 @@ public sealed class Tuning(GameHub hub, Action<string> say, Func<Page?, Task> te
             Order.Help { Symptom: var symptom } => Help(game, title, symptom, alone, claude),
             Order.Undo when !hub.CanUndo(game) => new(title, "No he cambiado nada en este juego.", speak),
             Order.Undo => new(title, $"¿Dejo {game.Profile.Name} como estaba antes de mis cambios? Vuelven el límite, el driver y sus gráficos. Los mods se quedan.",
-                To(game, "Deshacer todo", () => Done(title, hub.Undo(game))), Right: No, Stands: Stands(game)),
+                To(game, "Deshacer todo", () => OrRestart(game, title, Done(title, hub.Undo(game)))), Right: No, Stands: Stands(game)),
+            Order.Restart when hub.Restarting => new(title, "Ya lo estoy reiniciando.", speak),
+            Order.Restart => Restart(game, title),
             _ => null,
         };
     }
@@ -104,7 +106,7 @@ public sealed class Tuning(GameHub hub, Action<string> say, Func<Page?, Task> te
         const string Rest = " Los gráficos del juego sí los cambio, en cuanto lo cierres.", Detail = " Detalle técnico:"; // from there on it is not read aloud
         var text = failed is not null ? !later ? failed : failed.Contains(Detail) ? failed.Replace(Detail, Rest + Detail) : failed + Rest
             : done ?? string.Join(' ', new[] { What(), Proposals.Mind(proposal, now), Promise() }.Where(t => t.Length > 0));
-        return Done(title, text) with { Left = To(game, "Deshacer", () => { hub.Return(game, before); return Back(game, title, "Vuelve a estar como antes."); }), Stands = Stands(game) };
+        return OrRestart(game, title, Done(title, text) with { Left = To(game, "Deshacer", () => { hub.Return(game, before); return Back(game, title, "Vuelve a estar como antes."); }), Stands = Stands(game) });
 
         string What() => !later ? "Hecho." : atOnce ? "Hecho. Lo que falta, en cuanto cierres el juego." : "Vale. Lo cambio en cuanto cierres el juego.";
 
@@ -118,6 +120,15 @@ public sealed class Tuning(GameHub hub, Action<string> say, Func<Page?, Task> te
             : before is { Later: not null } or { Restore: true } ? "No podré decirte si mejora: hay otro cambio esperando y no sabría cuál de los dos ha sido."
             : "Aún no sé bien cómo iba, así que no podré compararlo: juega un rato y, si no te convence, dime «déjalo como estaba».";
     }
+
+    /// <summary>The same, with the way to see at once what is waiting for the game to be closed.</summary>
+    private Page OrRestart(KnownGame game, string title, Page page) => !hub.CanRestart(game) ? page
+        : page with { Main = To(game, "Reiniciar ahora", () => Restart(game, title)), Right = new("Luego", () => tell(null)), Stands = Stands(game) };
+
+    /// <summary>What has not been saved is lost, so it is always asked.</summary>
+    private Page Restart(KnownGame game, string title) =>
+        new(title, $"Cierro {game.Profile.Name}{(hub.CanRestart(game) ? ", hago los cambios que esperan" : "")} y lo abro otra vez. ¿Has guardado la partida? Lo que no, se pierde.",
+            To(game, "Sí, reiniciar", () => Done(title, hub.Restart(game))), Right: No, Stands: Stands(game));
 
     private string? NotAllowed => PerformanceModel.NotAllowed(hub.Handheld.Permission());
 

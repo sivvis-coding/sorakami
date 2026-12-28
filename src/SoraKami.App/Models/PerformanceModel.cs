@@ -293,7 +293,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     public bool ShowsOther => _hub.Handheld.HasBattery && (More || Other.Open) || OtherText is not null;
 
     /// <summary>Something is waiting for the game to be closed.</summary>
-    public bool CanRestart => Session is not null && !_hub.Restarting && _hub.Saved(_game.Profile.Id) is { Later: not null } or { Restore: true };
+    public bool CanRestart => _hub.CanRestart(_game);
     public bool OffersRestart => CanRestart && !AsksRestart;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(OffersRestart))] public partial bool AsksRestart { get; private set; }
     [RelayCommand] private void AskRestart() => AsksRestart = true;

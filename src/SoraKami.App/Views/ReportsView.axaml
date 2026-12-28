@@ -5,7 +5,7 @@
       <Grid ColumnDefinitions="Auto,*" Margin="30,18,30,4">
         <Button Classes="back" Command="{Binding $parent[Window].((m:MainModel)DataContext).LeaveCommand}" />
         <StackPanel Grid.Column="1" Margin="18,0" VerticalAlignment="Center">
-          <TextBlock Classes="big" FontSize="26" Text="Fallos apuntados" />
+          <TextBlock Classes="big" FontSize="26" Text="Fallos y sugerencias" />
           <TextBlock Classes="note" Text="Se quedan en la consola hasta que publiques cada uno." />
         </StackPanel>
       </Grid>
@@ -46,6 +46,7 @@
                 <WrapPanel ItemSpacing="12" LineSpacing="12">
                   <Button Name="PublishButton" Classes="main" Content="Publicar" Command="{Binding PublishCommand}" IsVisible="{Binding CanAct}" />
                   <Button Classes="y" Content="Decirlo otra vez" Command="{Binding SayAgainCommand}" IsVisible="{Binding CanAct}" />
+                  <Button Content="{Binding KindText}" Command="{Binding ChangeKindCommand}" IsVisible="{Binding CanAct}" />
                   <Button Content="Juntar" Command="{Binding JoinCommand}" IsVisible="{Binding CanJoin}" />
                   <Button Content="Borrar" Command="{Binding DeleteCommand}" IsVisible="{Binding CanAct}" />
                   <Button Name="NoButton" Content="Todavía no" Command="{Binding StopCommand}" IsVisible="{Binding IsAsking}" />

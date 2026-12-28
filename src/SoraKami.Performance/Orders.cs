@@ -12,6 +12,8 @@ public abstract record Order
     public sealed record Cap(int? Fps) : Order;
     public sealed record Help(Symptom Symptom) : Order;
     public sealed record Undo : Order;
+    /// <summary>Closing the game and opening it again.</summary>
+    public sealed record Restart : Order;
 }
 
 /// <summary>
@@ -28,6 +30,8 @@ public static partial class Orders
         NoLimit = ["sin limite", "sin limite de fps", "ponlo sin limite", "dejalo sin limite", "quita limite", "quita el limite", "quitale el limite", "quita el limite de fps", "quita el tope", "quita el tope de fps"],
         Back = ["deshaz", "deshazlo", "deshazlo todo", "deshaz los cambios", "quita los cambios", "vuelve atras", "vuelve a como estaba",
             "dejalo como estaba", "dejalo todo como estaba", "dejalo como estaba antes", "ponlo como estaba", "ponlo todo como estaba", "ponlo como estaba antes"],
+        Again = ["reinicia", "reinicialo", "reinicialo ya", "reinicialo ahora", "reinicia el juego", "reinicia el juego ya", "reinicia el juego ahora", "reiniciar el juego", "reiniciame el juego",
+            "cierra y abre el juego", "cierra el juego y abrelo", "cierra el juego y vuelve a abrirlo"],
         Stutter = ["va a tirones", "me va a tirones", "el juego va a tirones", "va a saltos", "va a trompicones", "da tirones", "pega tirones",
             "va mal", "me va mal", "el juego va mal", "me va muy mal", "va lento", "me va lento", "el juego va lento", "me va muy lento", "no va fluido",
             "mas fluidez", "quiero mas fluidez", "mas fluido", "quiero que vaya mas fluido", "quiero que vaya mejor", "mas fps", "quiero mas fps"],
@@ -40,7 +44,7 @@ public static partial class Orders
     [
         .. Said(Limit.SelectMany(p => new[] { p, p + " fps" }), n => new Order.Cap(n)),
         .. Said(Move.SelectMany(p => new[] { p, p + " fps" }), n => new Order.Cap(n), exact: true), // without the "a" it is how much
-        .. Said(NoLimit, _ => new Order.Cap(null)), .. Said(Back, _ => new Order.Undo()),
+        .. Said(NoLimit, _ => new Order.Cap(null)), .. Said(Back, _ => new Order.Undo()), .. Said(Again, _ => new Order.Restart()),
         .. Said(Stutter, _ => new Order.Help(Symptom.Stutter)), .. Said(Blurry, _ => new Order.Help(Symptom.Blurry)),
     ];
 
@@ -115,6 +119,7 @@ public static partial class Orders
     [GeneratedRegex(@"\b(?:oye|vale|venga|anda(?! a\b)|bueno|porfa|por favor)\b")] private static partial Regex Manners(); // "anda a 40" is how it runs
     // "Como está" is to leave it alone; "como estaba", to go back. There are other limits than the one of the FPS, and what is heard is
     // not what is seen. "Ponla a 80" is of the sharpness, or of the screen.
-    [GeneratedRegex(@"\b(?:no|ni|sin|con|menos|peor|esta|fps|va|vaya|ve|veo|vea|verlo|\w+las?(?=\s+(?:a|en)\b))\b")] private static partial Regex Turns();
+    // "Inicia el juego" is half of it, and one that "se reinicia" does it by itself.
+    [GeneratedRegex(@"\b(?:inicia\w*|(?:se|me)(?=\s+reinici)|no|ni|sin|con|menos|peor|esta|fps|va|vaya|ve|veo|vea|verlo|\w+las?(?=\s+(?:a|en)\b))\b")] private static partial Regex Turns();
     [GeneratedRegex("[0-9]+")] private static partial Regex Number();
 }

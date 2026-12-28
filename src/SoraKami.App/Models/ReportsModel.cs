@@ -8,7 +8,7 @@ public sealed record ReportRow(Report Report)
 {
     public string Id => Report.Id;
     public string Name => Report.Headline;
-    public string When => Report.When.LocalDateTime is var when && when.Date == DateTime.Today ? $"Hoy, {when:H:mm}" : $"{when:d 'de' MMMM, H:mm}";
+    public string When => $"{(Report.Kind == ReportKind.Idea ? "Sugerencia" : "Fallo")} · {(Report.When.LocalDateTime is var when && when.Date == DateTime.Today ? $"hoy, {when:H:mm}" : $"{when:d 'de' MMMM, H:mm}")}";
     public bool Published => Report.Url is not null;
 }
 
@@ -48,12 +48,15 @@ public sealed partial class ReportsModel : ObservableObject
     public bool IsEmpty => Rows.Count == 0;
     public bool HasSelected => Selected is not null;
     public string Title => Selected?.Name ?? "";
-    public string Facts => string.Join('\n', Selected?.Report.Facts ?? []);
+    public string Facts => string.Join('\n', Selected?.Report.Lines ?? []);
     public string Text
     {
         get => Selected?.Report.Text ?? "";
-        set { if (Selected is { } row && value.Trim() is { Length: > 0 } text && text != Text) Correct(row.Report, text); else OnPropertyChanged(); }
+        set { if (Selected is { } row && value.Trim() is { Length: > 0 } text && text != Text) Correct(row.Report with { Text = text }); else OnPropertyChanged(); }
     }
+
+    public string KindText => Selected?.Report.Kind == ReportKind.Idea ? "Es un fallo" : "Es una sugerencia";
+    [RelayCommand] private void ChangeKind() { if (CanAct && Selected!.Report is var report) Correct(report with { Kind = report.Kind == ReportKind.Idea ? ReportKind.Bug : ReportKind.Idea }); }
 
     // What there is to press.
     public bool CanAct => Doing == Doing.Nothing && Selected is { Published: false };
@@ -118,15 +121,15 @@ public sealed partial class ReportsModel : ObservableObject
         if (!CanAct) return;
         var report = Selected!.Report;
         Doing = Doing.Talking;
-        var words = await Voice.Listen("¿Qué ha fallado?", $"Lo que digas ahora sustituye a «{Title}».", TimeSpan.FromSeconds(2));
+        var words = await Voice.Listen(report.Kind == ReportKind.Idea ? "¿Cuál es tu idea?" : "¿Qué ha fallado?", $"Lo que digas ahora sustituye a «{Title}».", TimeSpan.FromSeconds(2));
         Voice.Free(); // this window may stay open for hours, and what understands speech takes a lot of memory
         Doing = Doing.Nothing;
-        if (words is not null) Correct(report, words);
+        if (words is not null) Correct(report with { Text = words });
     }
 
-    private void Correct(Report report, string text)
+    private void Correct(Report report)
     {
-        try { _hub.Reports.Keep(report with { Text = text }); }
+        try { _hub.Reports.Keep(report); }
         catch (Exception e) when (Trouble.Expected(e)) { _say(Trouble.Text(e)); }
         Refresh();
     }

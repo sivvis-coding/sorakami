@@ -21,7 +21,7 @@ public sealed partial class GitHub(ReportBook book, RunGitHub run)
     /// <exception cref="PlayerException">It is not known to be published, and what to do.</exception>
     public async Task<Report> Publish(Report report)
     {
-        string Issue() => JsonSerializer.Serialize(new { title = report.Headline, body = report.Body, labels = new[] { "bug" } });
+        string Issue() => JsonSerializer.Serialize(new { title = report.Headline, body = report.Body, labels = new[] { report.Kind == ReportKind.Idea ? "enhancement" : "bug" } });
         // Last time it may have arrived without us hearing back, and since then it may have been corrected or joined to another one.
         if (report.Tried is { } tried && await Find(report, tried).ConfigureAwait(false) is var (there, body))
         {
