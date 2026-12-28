@@ -24,24 +24,44 @@ namespace SoraKami.App;
 /// <param name="Enough">The fewest watts with which it held a limit.</param>
 /// <param name="Battery">What of it is not the same without the charger is for playing with the battery.</param>
 /// <param name="Other">That, the other way. Null if nothing has been chosen there: then what is chosen here is for both.</param>
+/// <param name="Apart">The player has chosen for the other way without being there, so each one keeps its own, even if here they have chosen nothing.</param>
 public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? AddedName = null,
     GamePlan? Before = null, bool Restore = false, IReadOnlyDictionary<Option, string>? Later = null, Trial? Trial = null, PlayMode? Mode = null, DateTimeOffset? Since = null, Enough? Enough = null,
-    bool Battery = false, PowerChoice? Other = null, Own? Own = null, bool Low = false)
+    bool Battery = false, PowerChoice? Other = null, Own? Own = null, bool Low = false, bool Apart = false)
 {
     private PowerChoice Chosen => new(Plan.Target, Plan.Auto, Plan.Free, Plan.Saving, Before, Mode, Since, Enough);
+
+    /// <summary>What there is the other way.</summary>
+    public PowerChoice There => Other ?? Chosen;
 
     /// <summary>How it is with the battery, or with the charger.</summary>
     public SavedGame On(bool battery)
     {
         if (battery == Battery) return this;
-        var (here, there) = (Chosen, Other ?? Chosen);
+        var (here, there) = (Chosen, There);
         return this with
         {
             Plan = Plan with { Target = there.Target, Auto = there.Auto, Free = there.Free, Saving = there.Saving },
             Before = there.Before, Mode = there.Mode, Since = there.Since, Enough = there.Enough,
             Trial = there.Target == here.Target ? Trial : null, // with another limit nobody could tell what has helped
             Battery = battery,
-            Other = here == PowerChoice.None || here == Other ? null : here,
+            Other = !Apart && (here == PowerChoice.None || here == Other) ? null : here,
+        };
+    }
+
+    /// <summary>What is chosen by hand for the other way. Here nothing changes.</summary>
+    public SavedGame Elsewhere(Func<PowerChoice, PowerChoice> to)
+    {
+        var (was, then) = (There, to(There));
+        bool same = then.Target == was.Target;
+        return this with
+        {
+            Apart = true,
+            Other = then with
+            {
+                Before = same && was.Before is { } before ? before with { Auto = then.Auto } : null, // as in SetPlan
+                Mode = same && then.Auto == was.Auto && then.Free == was.Free ? was.Mode : null,
+            },
         };
     }
 
@@ -58,6 +78,7 @@ public sealed record Enough(int Fps, int Watts);
 public sealed record PowerChoice(int? Target, bool Auto, bool Free, bool Saving, GamePlan? Before, PlayMode? Mode, DateTimeOffset? Since, Enough? Enough)
 {
     public static PowerChoice None { get; } = new(null, true, false, false, null, null, null, null);
+    public PowerChoice At(int? fps) => this with { Target = fps, Free = fps is null };
     public PowerChoice Undone() => this with { Target = (Before ?? new(Target)).Target, Free = Before?.Free ?? Free, Before = null, Saving = false, Mode = null };
 }
 
@@ -335,6 +356,13 @@ public sealed class GameHub : IDisposable
             Save(game.Profile.Id, plan.Driver == saved.Plan.Driver ? then : then.Both(null));
             SessionOf(game)?.SetPlan(plan, limit);
         }
+        PlanChanged?.Invoke(game.Profile.Id);
+    }
+
+    /// <summary>What they have picked for the battery with the charger in, or the other way round. What is going on now stays as it is.</summary>
+    public void SetOther(KnownGame game, Func<PowerChoice, PowerChoice> to)
+    {
+        lock (_lock) Save(game.Profile.Id, Saved(game.Profile.Id).Elsewhere(to));
         PlanChanged?.Invoke(game.Profile.Id);
     }
 

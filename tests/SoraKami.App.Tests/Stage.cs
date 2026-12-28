@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -164,6 +165,20 @@ public sealed class Stage : IDisposable
     public void Press(params Pad[] buttons)
     {
         foreach (var b in buttons) { Window!.Press(b); Settle(); }
+    }
+
+    /// <summary>Presses the button that says this.</summary>
+    public void Tap(string says) => Tap(says, _ => true);
+    /// <inheritdoc cref="Tap(string)"/>
+    /// <typeparam name="T">What it is of, where there are two that say the same.</typeparam>
+    public void TapIn<T>(string says) => Tap(says, b => b.DataContext is T);
+    private void Tap(string says, Func<Button, bool> which)
+    {
+        var button = Window!.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content as string == says && which(b));
+        button.Focus();
+        Settle();
+        Assert.Same(button, Focused);
+        Press(Pad.A);
     }
 
     public InputElement? Focused => Window!.FocusManager!.GetFocusedElement() as InputElement;

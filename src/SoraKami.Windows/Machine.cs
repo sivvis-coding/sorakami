@@ -31,6 +31,9 @@ public static partial class Machine
     /// <summary>False too if Windows does not know.</summary>
     public static bool OnBattery => GetSystemPowerStatus(out var power) && power.OnMains == 0;
 
+    /// <summary>It can be played without the charger. False too if Windows does not know.</summary>
+    public static bool HasBattery { get { const int None = 128; return GetSystemPowerStatus(out var power) && (power.Battery & None) == 0; } }
+
     /// <summary>Other programs that scale or generate frames.</summary>
     public static IReadOnlyList<string> Helpers()
     {

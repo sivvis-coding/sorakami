@@ -44,7 +44,7 @@ public sealed partial class KnobRow(Knob knob, Action<Option, string> to) : Obse
     [RelayCommand] private void More() { if (Knob.More is { } value) to(Knob.Option, value); }
 }
 
-public sealed partial class PerformanceModel : ObservableObject
+public sealed partial class PerformanceModel : ObservableObject, ILimits
 {
     public static readonly int[] Presets = [30, 40, 60];
 
@@ -86,6 +86,7 @@ public sealed partial class PerformanceModel : ObservableObject
     public PerformanceModel(GameHub hub, KnownGame game, Action<string> say, Action showMods)
     {
         (_hub, _game, _say, _showMods) = (hub, game, say, showMods);
+        Other = new(hub, game, say);
         Refresh();
     }
 
@@ -224,6 +225,7 @@ public sealed partial class PerformanceModel : ObservableObject
             ? NotAllowed(permission)!
             : "Para medir los FPS, Windows pide un permiso una sola vez. Te añade al grupo «Usuarios del registro de rendimiento», nada más.";
         ShowAdvice();
+        Other.Refresh();
         OnPropertyChanged(string.Empty); // everything that comes from the plan
     }
 
@@ -281,8 +283,9 @@ public sealed partial class PerformanceModel : ObservableObject
         : _hub.Saved(_game.Profile.Id).Enough is { } enough ? $"La última vez bastaron {enough.Watts} W para ir a {enough.Fps} FPS." : null;
 
     /// <summary>What there is with the charger, or without it, when it is not the same.</summary>
-    public string? OtherText => _hub.Saved(_game.Profile.Id) is { Other: { } other } saved && (other.Target, other.Saving) != (saved.Plan.Target, saved.Plan.Saving)
-        ? $"Esto es {GameHub.With(saved.Battery)}. {char.ToUpper(GameHub.With(!saved.Battery)[0])}{GameHub.With(!saved.Battery)[1..]}: {GameHub.Say(other.Target, other.Saving)}." : null;
+    public string? OtherText => _hub.Saved(_game.Profile.Id) is { Other: { } other } saved && (other.Target, other.Saving) != (saved.Plan.Target, saved.Plan.Saving) ? Other.Text : null;
+    public OtherPowerModel Other { get; }
+    public bool ShowsOther => _hub.Handheld.HasBattery && (More || Other.Open) || OtherText is not null;
 
     /// <summary>Something is waiting for the game to be closed.</summary>
     public bool CanRestart => Session is not null && !_hub.Restarting && _hub.Saved(_game.Profile.Id) is { Later: not null } or { Restore: true };
@@ -298,7 +301,7 @@ public sealed partial class PerformanceModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 
-    public bool More { get => _hub.MoreOptions; private set { _hub.MoreOptions = value; OnPropertyChanged(); } }
+    public bool More { get => _hub.MoreOptions; private set { _hub.MoreOptions = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowsOther)); } }
     [RelayCommand] private void ToggleMore() => More = !More;
 
     private Proposal For(PlayMode mode, Situation now)

@@ -33,7 +33,16 @@
     <TextBlock LineHeight="22" MinHeight="44" Text="{Binding ModeText}" />
     <Button Classes="fill" Classes.chosen="{Binding Saving}" Content="{Binding SavingText}" Command="{Binding ToggleSavingCommand}" IsVisible="{Binding CanSave}" />
     <TextBlock LineHeight="22" MinHeight="44" Text="{Binding WattsText}" IsVisible="{Binding HasWatts}" />
-    <TextBlock Classes="note" Text="{Binding OtherText}" IsVisible="{Binding OtherText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <StackPanel Spacing="14" IsVisible="{Binding ShowsOther}">
+      <Button Classes="fill" Classes.chosen="{Binding Other.Open}" Content="{Binding Other.Text}" Command="{Binding Other.ToggleCommand}" />
+      <Border Classes="card" Padding="16,12" IsVisible="{Binding Other.Open}">
+        <StackPanel Spacing="12" DataContext="{Binding Other}" x:DataType="m:OtherPowerModel">
+          <TextBlock Text="{Binding When}" />
+          <v:LimitsPanel />
+          <Button Classes="fill" Classes.chosen="{Binding Saving}" Content="{Binding SavingText}" Command="{Binding ToggleSavingCommand}" IsVisible="{Binding CanSave}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
     <Button Classes="fill" Content="Reiniciar el juego" Command="{Binding AskRestartCommand}" IsVisible="{Binding OffersRestart}" />
     <Border Classes="card notice" IsVisible="{Binding AsksRestart}">
       <StackPanel Spacing="10">
@@ -51,16 +60,7 @@
     </WrapPanel>
     <StackPanel Spacing="14" IsVisible="{Binding More}">
       <TextBlock Classes="title" Text="¿A cuántos FPS lo quieres?" />
-      <Grid ColumnDefinitions="*,*,*,2*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
-        <Button Content="30" Classes="fill" Classes.chosen="{Binding Is30}" Command="{Binding PickCommand}" CommandParameter="30" />
-        <Button Content="40" Classes="fill" Grid.Column="1" Classes.chosen="{Binding Is40}" Command="{Binding PickCommand}" CommandParameter="40" />
-        <Button Content="60" Classes="fill" Grid.Column="2" Classes.chosen="{Binding Is60}" Command="{Binding PickCommand}" CommandParameter="60" />
-        <Button Content="Sin límite" Classes="fill" Grid.Column="3" Classes.chosen="{Binding IsFree}" Command="{Binding PickCommand}" CommandParameter="free" />
-        <Button Content="−" Classes="fill" Grid.Row="1" Command="{Binding StepCommand}" CommandParameter="-5" AutomationProperties.Name="Cinco menos" />
-        <Button Content="{Binding Custom}" Classes="fill" Grid.Row="1" Grid.Column="1" Classes.chosen="{Binding IsCustom}" Command="{Binding PickCommand}" CommandParameter="custom" />
-        <Button Content="+" Classes="fill" Grid.Row="1" Grid.Column="2" Command="{Binding StepCommand}" CommandParameter="5" AutomationProperties.Name="Cinco más" />
-        <Button Content="{Binding AutoText}" Classes="fill" Grid.Row="1" Grid.Column="3" Classes.chosen="{Binding Auto}" Command="{Binding ToggleAutoCommand}" />
-      </Grid>
+      <v:LimitsPanel />
       <TextBlock Classes="note" Text="Automático: si el juego no aguanta los FPS que eliges, los bajo a los que sí, y los vuelvo a subir cuando pueda." />
       <v:GraphicsPanel />
     </StackPanel>
