@@ -66,6 +66,7 @@ public sealed class DemoHandheld : IHandheld
     /// <summary>It plays by itself, a second each second. If not, only what <see cref="Play"/> gives counts, however slow the machine is.</summary>
     public bool ByItself { get; init; }
     public bool OnBattery { get; set; }
+    public bool HasBattery { get; set; } = true;
 
     private readonly bool _ownFolder;
 

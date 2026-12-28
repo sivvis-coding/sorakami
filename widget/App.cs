@@ -7,7 +7,7 @@ using WinRT;
 
 namespace SoraKami.Widget;
 
-/// <summary>A button for Game Bar that opens the panel. Everything else is done by SoraKami itself.</summary>
+/// <summary>The buttons for Game Bar: one opens the panel, and the other Claude, which in Xbox mode has no other way in. Everything else is done by SoraKami itself.</summary>
 internal sealed partial class App : Application
 {
     private XboxGameBarWidget? _widget; // Game Bar lets go of the widget if nobody holds this
@@ -38,19 +38,24 @@ internal sealed partial class App : Application
     }
 
     private const string NotThere = "No he podido abrirlo. Abre SoraKami en el escritorio, entra en «Ajustes» y pon «Abrirme desde Game Bar: sí».";
+    private const string NoClaude = "No he podido abrir Claude. Instala su app para Windows, ábrela una vez en el escritorio y vuelve a pulsar.";
 
     private void Show(Frame frame, string text)
     {
         var told = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 18 };
-        var button = new Button { Content = "Abrir SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = _widget is not null };
-        button.Click += async (_, _) =>
+        Button To(string name, string link, string notThere)
         {
-            string how;
-            try { how = await _widget!.LaunchUriAsync(new Uri("sorakami:panel")) ? "Abriendo SoraKami…" : NotThere; }
-            catch (Exception e) { how = $"{NotThere}\nDetalle técnico: {e.GetType().Name}: {e.Message}"; }
-            await told.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => told.Text = how);
-        };
-        frame.Content = new StackPanel { Padding = new Thickness(20), Spacing = 16, Children = { told, button } };
+            var button = new Button { Content = $"Abrir {name}", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = _widget is not null };
+            button.Click += async (_, _) =>
+            {
+                string how;
+                try { how = await _widget!.LaunchUriAsync(new Uri(link)) ? $"Abriendo {name}…" : notThere; }
+                catch (Exception e) { how = $"{notThere}\nDetalle técnico: {e.GetType().Name}: {e.Message}"; }
+                await told.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => told.Text = how);
+            };
+            return button;
+        }
+        frame.Content = new StackPanel { Padding = new Thickness(20), Spacing = 16, Children = { told, To("SoraKami", "sorakami:panel", NotThere), To("Claude", "claude:", NoClaude) } }; // nothing goes with that link
         Window.Current.Content = frame;
         Window.Current.Activate();
     }

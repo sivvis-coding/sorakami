@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="using:SoraKami.App.Models" x:Class="SoraKami.App.Views.CounterWindow" x:DataType="m:CounterModel"
+        Title="SoraKami FPS" Width="116" Height="40" WindowDecorations="None" Topmost="True" ShowInTaskbar="False" ShowActivated="False" CanResize="False"
+        Focusable="False" IsHitTestVisible="False" WindowStartupLocation="Manual" RequestedThemeVariant="Dark">
+  <!-- Always dark, so that it does not shine over a game. -->
+  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <TextBlock Classes="fps" Classes.short="{Binding Short}" Text="{Binding Fps}" />
+    <TextBlock FontSize="16" Text="{Binding Limit}" VerticalAlignment="Center" IsVisible="{Binding Limit, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+  <Window.Styles>
+    <Style Selector="TextBlock.fps"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="TextBlock.fps.short"><Setter Property="Foreground" Value="{DynamicResource Star}" /></Style>
+  </Window.Styles>
+</Window>

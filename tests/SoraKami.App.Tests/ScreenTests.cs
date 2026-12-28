@@ -667,7 +667,7 @@ public class ScreenTests
         Assert.Empty(told);
         tab.PickCommand.Execute("40");
         tab.ToggleSavingCommand.Execute(null);
-        Assert.Equal("Esto es con batería. Con el cargador: 60 FPS.", tab.OtherText);
+        Assert.Equal("Con el cargador: 60 FPS", tab.OtherText);
         (s.Handheld.Capable, s.Handheld.Asus.Needs) = (80, 12);
         foreach (var frame in s.Handheld.Play(300)) s.Hub.Session!.Add(frame);
         s.Settle();
@@ -681,7 +681,7 @@ public class ScreenTests
         Assert.Equal(40, s.Hub.Session!.State.Cap);
         Plug(s, battery: false);
         Assert.Equal((60, 17, true, false), (s.Hub.Session!.State.Cap, s.Handheld.Asus.Watts, tab.IsQuality, tab.Saving));
-        Assert.Equal("Esto es con el cargador. Con batería: 40 FPS, ahorrando vatios.", tab.OtherText);
+        Assert.Equal("Con batería: 40 FPS, ahorrando vatios", tab.OtherText);
         Assert.Equal("Ahora con el cargador: 60 FPS.", Assert.Single(told));
         s.CloseGame();
 
@@ -707,7 +707,7 @@ public class ScreenTests
         Assert.Equal((40, null), (tab.Wanted ?? s.Hub.Saved("full").Plan.Target, tab.OtherText)); // the only one chosen is for both
         tab.PickCommand.Execute("60");
         tab.ToggleSavingCommand.Execute(null);
-        Assert.Equal("Esto es con el cargador. Con batería: 40 FPS.", tab.OtherText);
+        Assert.Equal("Con batería: 40 FPS", tab.OtherText);
 
         Plug(s, battery: true);
         tab.PlayCommand.Execute("Quality"); // the graphics are the same in both
@@ -719,6 +719,52 @@ public class ScreenTests
         tab.UndoCommand.Execute(null);
         Plug(s, battery: false);
         Assert.Equal((false, false), (tab.Saving, tab.IsQuality));
+    }
+
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void What_is_for_the_battery_can_be_chosen_with_the_charger_in(bool chosenHere)
+    {
+        using var s = new Stage([Pretty]);
+        s.Handheld.WithWatts();
+        s.StartGame("Full");
+        s.ShowWidget();
+        while (!s.Widget.OnPerformance) s.Press(Pad.RB);
+        var tab = s.Widget.Game!.Performance;
+        if (chosenHere) tab.PickCommand.Execute("60");
+        var here = s.Hub.Saved("full").Plan;
+        var session = s.Hub.Session!.State.Cap;
+        Assert.Equal((true, false), (tab.ShowsOther, tab.Other.Open));
+        s.Tap(tab.Other.Text);
+        Assert.Equal("Ahora estás con el cargador. Esto es para cuando juegues con batería.", tab.Other.When);
+        foreach (var way in new[] { "40", "Automático: sí", "Ahorrar vatios: no" }) s.TapIn<OtherPowerModel>(way);
+        Assert.Equal(("Con batería: 40 FPS, ahorrando vatios", true, false, true), (tab.Other.Text, tab.Other.Is40, tab.Other.Auto, tab.Other.Saving));
+        s.Shot($"other-{(chosenHere ? "chosen" : "nothing")}");
+        Assert.Equal((here, session), (s.Hub.Saved("full").Plan, s.Hub.Session!.State.Cap)); // here everything goes on
+
+        Plug(s, battery: true);
+        Assert.Equal((40, false, true, 40), (s.Hub.Saved("full").Plan.Target, s.Hub.Saved("full").Plan.Auto, s.Hub.Saved("full").Plan.Saving, s.Hub.Session!.State.Cap));
+        Assert.Equal(chosenHere ? "Con el cargador: 60 FPS" : "Con el cargador: sin límite de FPS", tab.Other.Text);
+        Plug(s, battery: false);
+        Assert.Equal(here, s.Hub.Saved("full").Plan); // nothing chosen here is a choice too
+
+        // To the same, and from then on each one goes its own way.
+        s.Hub.SetOther(s.Widget.Game!.Game, _ => PowerChoice.None with { Target = here.Target, Free = here.Free });
+        tab.PickCommand.Execute("30");
+        Plug(s, battery: true);
+        Assert.Equal(here.Target, s.Hub.Saved("full").Plan.Target);
+        using var again = new GameHub(s.Handheld, []);
+        Assert.Equal(30, again.Saved("full").On(battery: false).Plan.Target);
+    }
+
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void Without_a_battery_nobody_speaks_of_it(bool more)
+    {
+        using var s = new Stage();
+        s.Handheld.HasBattery = false;
+        s.Hub.MoreOptions = more;
+        s.StartGame("Full");
+        s.ShowWidget();
+        Assert.False(s.Widget.Game!.Performance.ShowsOther);
     }
 
     [AvaloniaFact]

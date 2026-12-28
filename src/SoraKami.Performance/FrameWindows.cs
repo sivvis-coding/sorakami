@@ -8,7 +8,7 @@ namespace SoraKami.Performance;
 public sealed class FrameWindows
 {
     public const int Seconds = 5;
-    private const double GapMs = 700;
+    internal const double GapMs = 700;
     private List<Frame> _frames = [];
     private double _ms;
 

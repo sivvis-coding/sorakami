@@ -32,6 +32,8 @@ public partial class SettingsView : UserControl
         };
     }
 }
+public partial class LimitsPanel : UserControl { public LimitsPanel() => InitializeComponent(); }
+
 public partial class FpsPanel : UserControl
 {
     public FpsPanel()

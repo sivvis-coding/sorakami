@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:m="using:SoraKami.App.Models" xmlns:w="using:SoraKami.Windows" xmlns:v="using:SoraKami.App.Views" x:Class="SoraKami.App.Views.SettingsView" x:DataType="m:SettingsModel">
+             xmlns:a="using:SoraKami.App" xmlns:m="using:SoraKami.App.Models" xmlns:w="using:SoraKami.Windows" xmlns:v="using:SoraKami.App.Views" x:Class="SoraKami.App.Views.SettingsView" x:DataType="m:SettingsModel">
   <Grid RowDefinitions="Auto,Auto,*">
     <Border Classes="tabs">
       <Grid ColumnDefinitions="Auto,*" Margin="30,18,30,4">
@@ -32,6 +32,26 @@
             <Button Classes="main" Content="{Binding RecommendedText}" Command="{Binding UseRecommendedCommand}" HorizontalAlignment="Left" />
           </StackPanel>
           <TextBlock Classes="note" Text="{Binding HeardText}" IsVisible="{Binding HeardText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Al llamarme jugando, salgo" />
+          <WrapPanel ItemSpacing="14" LineSpacing="14">
+            <Button Content="Pequeño, a un lado" Classes.chosen="{Binding Comes, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Comes.Small}}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Small}" />
+            <Button Content="Entero" Classes.chosen="{Binding Comes, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Comes.Whole}}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.Whole}" />
+            <Button Content="Como la última vez" Classes.chosen="{Binding Comes, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Comes.AsLast}}" Command="{Binding ComeCommand}" CommandParameter="{x:Static a:Comes.AsLast}" />
+          </WrapPanel>
+          <TextBlock Classes="note" Text="Para hablarme salgo siempre pequeño. De uno a otro se pasa con «Abrir entero» y «Hacer pequeño»." />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Mientras juegas" />
+          <Button Content="{Binding CounterText}" Classes.chosen="{Binding Counts}" Command="{Binding ToggleCounterCommand}" />
+          <WrapPanel ItemSpacing="14" LineSpacing="14" IsVisible="{Binding Counts}">
+            <Button Content="Arriba a la izquierda" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.TopLeft}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.TopLeft}" />
+            <Button Content="Arriba a la derecha" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.TopRight}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.TopRight}" />
+            <Button Content="Abajo a la izquierda" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.BottomLeft}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.BottomLeft}" />
+            <Button Content="Abajo a la derecha" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.BottomRight}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.BottomRight}" />
+          </WrapPanel>
+          <TextBlock Classes="note" Text="En una esquina, los FPS que dibuja el juego y su límite. Los que añade AMD entre medias no los cuento. En pantalla completa exclusiva no se ve: para verlo, elige «sin bordes» en las opciones del juego, aunque así algunos se saltan el límite." />
         </StackPanel></Border>
         <Border Classes="card"><StackPanel Spacing="12">
           <TextBlock Classes="title" Text="Biblioteca" />

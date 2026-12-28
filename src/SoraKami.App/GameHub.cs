@@ -24,24 +24,47 @@ namespace SoraKami.App;
 /// <param name="Enough">The fewest watts with which it held a limit.</param>
 /// <param name="Battery">What of it is not the same without the charger is for playing with the battery.</param>
 /// <param name="Other">That, the other way. Null if nothing has been chosen there: then what is chosen here is for both.</param>
+/// <param name="Apart">The player has chosen for the other way without being there, so each one keeps its own, even if here they have chosen nothing.</param>
 public sealed record SavedGame(GamePlan Plan, string? ExePath = null, string? AddedName = null,
     GamePlan? Before = null, bool Restore = false, IReadOnlyDictionary<Option, string>? Later = null, Trial? Trial = null, PlayMode? Mode = null, DateTimeOffset? Since = null, Enough? Enough = null,
-    bool Battery = false, PowerChoice? Other = null, Own? Own = null, bool Low = false)
+    bool Battery = false, PowerChoice? Other = null, Own? Own = null, bool Low = false, bool Apart = false)
 {
     private PowerChoice Chosen => new(Plan.Target, Plan.Auto, Plan.Free, Plan.Saving, Before, Mode, Since, Enough);
+
+    /// <summary>What there is the other way.</summary>
+    public PowerChoice There => Other ?? Chosen;
 
     /// <summary>How it is with the battery, or with the charger.</summary>
     public SavedGame On(bool battery)
     {
         if (battery == Battery) return this;
-        var (here, there) = (Chosen, Other ?? Chosen);
+        var (here, there) = (Chosen, There);
         return this with
         {
             Plan = Plan with { Target = there.Target, Auto = there.Auto, Free = there.Free, Saving = there.Saving },
             Before = there.Before, Mode = there.Mode, Since = there.Since, Enough = there.Enough,
             Trial = there.Target == here.Target ? Trial : null, // with another limit nobody could tell what has helped
             Battery = battery,
-            Other = here == PowerChoice.None || here == Other ? null : here,
+            Other = !Apart && (here == PowerChoice.None || here == Other) ? null : here,
+        };
+    }
+
+    /// <summary>What there was before a change that was agreed on. A limit picked by hand makes it theirs, and the automatic does not.</summary>
+    public static GamePlan? Kept(GamePlan? before, bool sameLimit, bool auto) => sameLimit && before is not null ? before with { Auto = auto } : null;
+
+    /// <summary>What is chosen by hand for the other way. Here nothing changes.</summary>
+    public SavedGame Elsewhere(Func<PowerChoice, PowerChoice> to)
+    {
+        var (was, then) = (There, to(There));
+        bool same = then.Target == was.Target;
+        return this with
+        {
+            Apart = true,
+            Other = then with
+            {
+                Before = Kept(was.Before, same, then.Auto),
+                Mode = same && then.Auto == was.Auto && then.Free == was.Free ? was.Mode : null,
+            },
         };
     }
 
@@ -58,6 +81,7 @@ public sealed record Enough(int Fps, int Watts);
 public sealed record PowerChoice(int? Target, bool Auto, bool Free, bool Saving, GamePlan? Before, PlayMode? Mode, DateTimeOffset? Since, Enough? Enough)
 {
     public static PowerChoice None { get; } = new(null, true, false, false, null, null, null, null);
+    public PowerChoice At(int? fps) => this with { Target = fps, Free = fps is null };
     public PowerChoice Undone() => this with { Target = (Before ?? new(Target)).Target, Free = Before?.Free ?? Free, Before = null, Saving = false, Mode = null };
 }
 
@@ -96,6 +120,8 @@ public sealed class GameHub : IDisposable
     public KnownGame? Active => _running?.Game;
     /// <summary>The program of that game.</summary>
     public int? ActiveProcess => _running?.ProcessId;
+    /// <summary>That game is what is in front right now, without waiting for the next look.</summary>
+    public bool InFront => ActiveProcess is { } game && Handheld.Look(game).Front?.Id == game;
     public GameSession? Session { get; private set; }
 
     /// <summary>A game was opened or closed. Raised from any thread.</summary>
@@ -104,6 +130,8 @@ public sealed class GameHub : IDisposable
     public event Action? GamesChanged;
     /// <summary>New measurements, or something to tell the player. Raised from any thread.</summary>
     public event Action<LiveState>? Live;
+    /// <summary>The FPS of the last second of play, and how the game has the screen, for the counter. Raised from another thread.</summary>
+    public event Action<double, ScreenMode>? Paced;
     /// <summary>What is agreed on for the game with this id is another thing now, whoever has changed it. The app and the widget may both be showing it. Raised from any thread.</summary>
     public event Action<string>? PlanChanged;
     public event Action<Notice>? Message;
@@ -284,6 +312,15 @@ public sealed class GameHub : IDisposable
     }
     private Calls? _calls;
 
+    private string OverGamePath => Path.Combine(Handheld.DataFolder, "over-game.json");
+    public OverGame OverGame
+    {
+        get => _overGame ??= SafeFile.Read<OverGame>(OverGamePath) is { IsFine: true } saved ? saved : new();
+        set { if (value == OverGame) return; SafeFile.Write(OverGamePath, value); _overGame = value; OverGameChanged?.Invoke(); }
+    }
+    private OverGame? _overGame;
+    public event Action? OverGameChanged;
+
     private string XboxStartPath => Path.Combine(Handheld.DataFolder, "started-in-xbox-mode");
     /// <summary>Windows has opened it in Xbox mode since the player asked for it. Whether it is on that list cannot be asked, but this is better: it has worked.</summary>
     public bool StartedInXboxMode
@@ -327,7 +364,7 @@ public sealed class GameHub : IDisposable
             var then = saved with
             {
                 Plan = plan,
-                Before = plan.Target == saved.Plan.Target && saved.Before is { } before ? before with { Auto = plan.Auto } : null, // the automatic does not make it theirs
+                Before = SavedGame.Kept(saved.Before, plan.Target == saved.Plan.Target, plan.Auto),
                 Trial = plan == saved.Plan ? saved.Trial : null, // with something else changed nobody could tell what has helped
                 Mode = plan with { Saving = saved.Plan.Saving } == saved.Plan ? saved.Mode : null,
                 Own = saved.Own?.Moved(null, saved.Plan, plan),
@@ -335,6 +372,13 @@ public sealed class GameHub : IDisposable
             Save(game.Profile.Id, plan.Driver == saved.Plan.Driver ? then : then.Both(null));
             SessionOf(game)?.SetPlan(plan, limit);
         }
+        PlanChanged?.Invoke(game.Profile.Id);
+    }
+
+    /// <summary>What they have picked for the battery with the charger in, or the other way round. What is going on now stays as it is.</summary>
+    public void SetOther(KnownGame game, Func<PowerChoice, PowerChoice> to)
+    {
+        lock (_lock) Save(game.Profile.Id, Saved(game.Profile.Id).Elsewhere(to));
         PlanChanged?.Invoke(game.Profile.Id);
     }
 
@@ -727,6 +771,7 @@ public sealed class GameHub : IDisposable
     private void StartMeasuring()
     {
         if (Session is not { } session || _running is not { } running || _measuring is not null || Handheld.Permission() != Permission.Granted) return;
+        var meter = new FpsMeter();
         try { _measuring = Handheld.Measure(running.ProcessId, Measured, (told, why) => MeasuringStopped(session, told, why)); }
         catch (Exception e) when (Trouble.Expected(e))
         {
@@ -735,6 +780,7 @@ public sealed class GameHub : IDisposable
         }
         void Measured(Frame frame)
         {
+            if (meter.Add(frame) is { } fps) Paced?.Invoke(fps, frame.Screen);
             if (Volatile.Read(ref _notMeasuring) is not null) NoLonger(ref _notMeasuring);
             session.Add(frame);
         }

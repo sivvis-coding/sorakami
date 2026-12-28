@@ -143,6 +143,26 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
         SayStart();
     }
 
+    public Comes Comes => hub.OverGame.How;
+    [RelayCommand] private void Come(Comes how) => Set(hub.OverGame with { How = how });
+    private void Set(OverGame how)
+    {
+        try { (hub.OverGame, Problems) = (how, ""); }
+        catch (Exception e) when (Trouble.Expected(e)) { Problems = Trouble.Text(e); }
+        foreach (var what in new[] { nameof(Comes), nameof(Counts), nameof(CounterText), nameof(Corner) }) OnPropertyChanged(what);
+    }
+
+    public bool Counts => hub.OverGame.Counter;
+    public string CounterText => $"Contador de FPS: {(Counts ? "sí" : "no")}";
+    public Corner Corner => hub.OverGame.Corner;
+    [RelayCommand]
+    private void ToggleCounter()
+    {
+        Set(hub.OverGame with { Counter = !Counts });
+        if (Counts && Problems.Length == 0) Problems = PerformanceModel.NotAllowed(hub.Handheld.Permission()) ?? "";
+    }
+    [RelayCommand] private void PutIn(Corner corner) => Set(hub.OverGame with { Corner = corner });
+
     public bool FromGameBar => _fromGameBar ??= hub.Handheld.OpensFromGameBar;
     private bool? _fromGameBar;
     public string GameBarText => $"Abrirme desde Game Bar: {(FromGameBar ? "sí" : "no")}";

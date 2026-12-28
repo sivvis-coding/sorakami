@@ -202,6 +202,37 @@ public class FrontWindowTests
         static void Attend() => PeekMessageW(new byte[64], 0, 0, 0, Remove);
     }
 
+    [Fact]
+    public void What_is_only_to_be_looked_at_lets_every_click_through_and_is_never_in_front()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        const uint Popup = 0x80000000, Visible = 0x10000000, NeverActive = 0x08000000, Topmost = 0x8;
+        const int Show = 5;
+        nint front = FrontWindow.Current();
+        nint game = CreateWindowExW(NeverActive | Topmost, "Button", "SoraKami test game", Popup | Visible, 40, 30, 320, 200, 0, 0, 0, 0);
+        nint Over(uint how) => CreateWindowExW(how | Topmost, "Button", "SoraKami test counter", Popup, 60, 50, 100, 40, 0, 0, 0, 0);
+        nint any = Over(NeverActive), counter = Over(FrontWindow.OnlyToLookAt);
+        try
+        {
+            Assert.Equal((40, 30, 360, 230), FrontWindow.Inside(game));
+            Assert.Equal(game, WindowFromPoint(80L << 32 | 80));
+            ShowWindow(any, Show);
+            Assert.Equal(any, WindowFromPoint(80L << 32 | 80)); // as with every other window
+            DestroyWindow(any);
+            ShowWindow(counter, Show);
+            FrontWindow.Reveal(counter);
+            Assert.True(IsWindowVisible(counter));
+            Assert.Equal(game, WindowFromPoint(80L << 32 | 80));
+            Assert.Equal(front, FrontWindow.Current());
+        }
+        finally { DestroyWindow(counter); DestroyWindow(any); DestroyWindow(game); }
+        Assert.Null(FrontWindow.Inside(0));
+        Assert.Null(FrontWindow.Inside(game)); // it is no longer there
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint WindowFromPoint(long at);
+
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern nint CreateWindowExW(uint more, string kind, string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint module, nint with);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(nint window, int how);

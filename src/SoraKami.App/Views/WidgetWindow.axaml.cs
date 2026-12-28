@@ -10,7 +10,7 @@ namespace SoraKami.App.Views;
 public partial class WidgetWindow : PadWindow
 {
     private nint _game;
-    private Action? _next;
+    private Func<bool>? _next;
     private int _times;
 
     // What Windows does with the game, for the tests to do without a real one.
@@ -43,42 +43,25 @@ public partial class WidgetWindow : PadWindow
     protected override bool Back() { if (Model?.Back() != true) Leave(); return true; }
     protected override void Talk() => Model?.NoteCommand.Execute(null);
 
-    /// <summary>What the buttons do: the panel over a game, the whole window without one, and away with whichever is there. Never one over the other.</summary>
-    /// <returns>The one that has been brought, or null if it was to put it away.</returns>
-    public Window? Call(CallFor what, Window whole, bool playing, Action openWhole)
+    /// <param name="game">See <see cref="Bring"/>.</param>
+    public void Toggle(Func<nint>? game = null)
     {
-        bool onWhole = !IsVisible && whole is { IsVisible: true, IsActive: true };
-        if (what == CallFor.Talk)
-        {
-            if (onWhole) whole.Hide();
-            if (!IsVisible) Come(); else if (!IsActive) TakeControls();
-            if (onWhole && !playing) _next = openWhole; // back to where they were
-            Model?.TalkNow();
-            return this;
-        }
-        if (onWhole) { whole.Hide(); return null; }
-        if (IsVisible || playing) { Toggle(); return IsVisible ? this : null; }
-        openWhole();
-        return whole;
-    }
-
-    public void Toggle()
-    {
-        if (!IsVisible) Come();
+        if (!IsVisible) Bring(game);
         else if (IsActive) Leave();
         else TakeControls(); // something else has got in front, and then not even B gets here
     }
     private Func<nint>? _ask; // for the window of the game, if what was in front was not it
-    /// <summary>Always there after this, whoever asks: who was in front may be Game Bar, and the controls do not go back to that one.</summary>
-    /// <param name="game">Asked when the panel goes away, because the game may not have been seen yet. 0 if there is none.</param>
-    public void Bring(Func<nint> game)
+    /// <summary>Always there after this.</summary>
+    /// <param name="game">Who gets the controls back, if it is not what is in front now. Asked when the panel goes away, because the game may not have been seen yet. 0 if there is none.</param>
+    public void Bring(Func<nint>? game = null)
     {
         if (IsVisible) { if (!IsActive) TakeControls(); return; }
         Come();
         _ask = game;
     }
     /// <summary>Runs it when the panel is out of the way, which may be now.</summary>
-    public void Afterwards(Action run) { if (IsVisible) _next = run; else run(); }
+    /// <param name="run">Whether something has come to the front. If not, who was there gets the controls back.</param>
+    public void Afterwards(Func<bool> run) { if (IsVisible) _next = run; else run(); }
 
     private void Come()
     {
@@ -117,7 +100,7 @@ public partial class WidgetWindow : PadWindow
         Hide();
         Model?.Disappear();
         (_next, var next) = (null, _next);
-        if (next is null) GiveBack(_game); else next();
+        if (next?.Invoke() != true) GiveBack(_game);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

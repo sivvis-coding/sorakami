@@ -498,6 +498,24 @@ public class TuningTests
     }
 
     [AvaloniaFact]
+    public void Coming_from_the_whole_window_does_not_hide_the_verdict()
+    {
+        using var s = Playing();
+        Say(s, "Va a tirones");
+        Press(s, "Aplicar");
+        s.Panel.Leave();
+        s.Handheld.Capable = 60;
+        Play(s, 600);
+        s.Sizes.Open();
+        Assert.NotNull(s.InWhole.Place);
+        s.Sizes.Shrink();
+        Assert.Equal((true, "Va más fluido"), (s.Widget.OnAssistant, It(s).Title));
+        s.Sizes.Grow();
+        s.Sizes.Shrink();
+        Assert.True(s.Widget.OnPerformance); // it has been told
+    }
+
+    [AvaloniaFact]
     public void The_verdict_goes_with_what_has_been_measured_until_now()
     {
         using var s = Playing();

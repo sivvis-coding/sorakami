@@ -36,6 +36,10 @@ public sealed partial class LibraryModel(GameHub hub, Pictures pictures, Action<
     [RelayCommand] private void Open(GameTile tile) => open(tile.Game);
 }
 
+/// <summary>Where the player is in the page of a game, to go on there in the other size. The rest is only in one of them.</summary>
+/// <param name="Trophy">Id of the chosen one.</param>
+public sealed record Place(bool Trophies, string? Trophy);
+
 public sealed partial class GameModel : ObservableObject
 {
     public KnownGame Game { get; }
@@ -84,6 +88,13 @@ public sealed partial class GameModel : ObservableObject
     }
 
     public void MoveTab(int by) => Tab = (Tab + by + 3) % 3;
+
+    public Place Place => new(Tab == 2, Trophies.Selected?.Id);
+    public void Go(Place place)
+    {
+        Tab = place.Trophies ? 2 : 0;
+        if (place.Trophies) Trophies.Go(place.Trophy);
+    }
 }
 
 public sealed partial class MainModel : ObservableObject
@@ -97,15 +108,26 @@ public sealed partial class MainModel : ObservableObject
 
     public LibraryModel Library { get; }
     public SettingsModel Settings { get; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(InGame), nameof(InLibrary), nameof(CanGoBack))] public partial ObservableObject Screen { get; private set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InGame), nameof(InLibrary), nameof(CanGoBack), nameof(AtOpenGame))] public partial ObservableObject Screen { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBack))] public partial string Toast { get; private set; } = "";
     public bool InGame => Screen is GameModel;
     public bool InLibrary => Screen == Library;
+    /// <summary>There is a game to go back to.</summary>
+    public bool Playing => _hub.Active is not null;
+    /// <summary>This is the page of that game.</summary>
+    public bool AtOpenGame => Playing && Screen is GameModel g && g.Game.Profile.Id == _hub.Active?.Profile.Id;
+    public event Action? GameAsked, SmallAsked;
+    [RelayCommand] private void ToGame() => GameAsked?.Invoke();
+    [RelayCommand] private void Shrink() => SmallAsked?.Invoke();
+
+    public Place? Place => AtOpenGame ? ((GameModel)Screen).Place : null;
+    public void Go(Place? place) { if (AtOpenGame && place is not null) ((GameModel)Screen).Go(place); }
+
     /// <summary>What B does now: stops what is going on, closes the message or goes back. Null when there is nowhere to go back to.</summary>
     private Action? Way => Screen is ReportsModel { Doing: not (Doing.Nothing or Doing.Sending) } busy ? busy.Stop : Screen is GameModel { Mods.Hearing: true } ? () => _voice.GiveUp() : Toast.Length > 0 ? CloseToast : Screen switch
     {
         GameModel { Tab: 1, Mods.Nexus: { IsOpen: true } nexus } => nexus.Back,
-        LibraryModel => null,
+        LibraryModel => Playing ? ToGame : null,
         SettingsModel { Choosing: true } settings => settings.StopChoosing,
         SettingsModel { AsksAge: true } settings => () => settings.LeaveAgeCommand.Execute(null),
         _ => GoUp,
@@ -203,6 +225,7 @@ public sealed partial class MainModel : ObservableObject
     private void ActiveChanged()
     {
         _played |= _hub.Active is not null;
+        foreach (var what in new[] { nameof(Playing), nameof(AtOpenGame), nameof(CanGoBack) }) OnPropertyChanged(what);
         ClearBefore();
         // What was noted while playing is looked at now, when there is time for it.
         if (_hub.Active is null && _noted && !_hub.Restarting) // that one comes back
@@ -258,10 +281,11 @@ public sealed partial class MainModel : ObservableObject
         (Screen as GameModel)?.Mods.StopWaiting();
     }
 
-    /// <summary>What X does: opens the game of this page, or the one that is chosen in the list.</summary>
+    /// <summary>What X does: opens the game of this page, or the one that is chosen in the list. The one that is open already is gone back to.</summary>
     public void Play(GameTile? chosen)
     {
-        if (Screen is GameModel { Mods.Hearing: false } here) here.Play();
+        if (Screen is GameModel { Mods.Hearing: false } here) { if (AtOpenGame) ToGame(); else here.Play(); }
+        else if (Screen == Library && Playing && (chosen?.Open ?? true)) ToGame(); // with none chosen there is only that one
         else if (Screen == Library && chosen is not null) { Open(chosen.Game); ((GameModel)Screen).Play(); }
     }
 

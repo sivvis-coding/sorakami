@@ -96,4 +96,15 @@ public class FrameTests
         Assert.Equal(screen, PresentMonCsv.FromHeader(Header + ",PresentMode").Parse($"a.exe,1,10,5,5,{mode}")!.Value.Screen);
         Assert.Equal(ScreenMode.Unknown, PresentMonCsv.FromHeader(Header).Parse("a.exe,1,10,5,5")!.Value.Screen);
     }
+
+    [Fact]
+    public void The_meter_tells_each_second_of_play_and_only_what_the_game_draws()
+    {
+        var meter = new FpsMeter();
+        double[] Told(IEnumerable<Frame> frames) => [.. frames.Select(meter.Add).OfType<double>()];
+        Assert.Equal([50, 50], Told(Steady(20, 100)));
+        Assert.Empty(Told(Steady(20, 100, generated: true)));
+        Assert.Empty(Told([.. Steady(20, 49), .. Steady(2000, 1), .. Steady(20, 49)])); // a loading screen in the middle
+        Assert.Equal([50], Told(Steady(20, 1)));
+    }
 }

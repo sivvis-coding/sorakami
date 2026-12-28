@@ -99,6 +99,10 @@ public sealed partial class TrophiesModel : ObservableObject
         Selected = Rows[(at + by + Rows.Count) % Rows.Count];
     }
 
+    /// <summary>To this one, as soon as it is on the list.</summary>
+    public void Go(string? id) { _wanted = id; Show(); }
+    private string? _wanted;
+
     [RelayCommand] private void Pick(string filter) { Filter = Enum.Parse<TrophyFilter>(filter); Show(); }
 
     [RelayCommand]
@@ -175,6 +179,11 @@ public sealed partial class TrophiesModel : ObservableObject
     private void Show()
     {
         var keep = Selected?.Id;
+        if (_wanted is { } wanted && _list.Show(TrophyFilter.All).Any(v => v.Trophy.Id == wanted))
+        {
+            (keep, _wanted) = (wanted, null);
+            if (!_list.Show(Filter).Any(v => v.Trophy.Id == wanted)) Filter = TrophyFilter.All;
+        }
         int at = Math.Max(0, Rows.ToList().FindIndex(r => r.Id == keep));
         var (done, total) = _list.Score;
         Score = ScoreText;

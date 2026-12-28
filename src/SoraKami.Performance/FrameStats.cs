@@ -62,7 +62,7 @@ public sealed record FrameStats(
     /// <summary>Held at 40, a game measures a little less.</summary>
     /// <param name="wanted">Null for as many as possible.</param>
     public bool Reaches(double? wanted) => Reaches(AvgFps, wanted ?? GamePlan.HighestTarget);
-    private static bool Reaches(double fps, double wanted) => fps >= wanted * .95;
+    public static bool Reaches(double fps, double wanted) => fps >= wanted * .95;
 
     private static Limit Classify(double fps, double? cap, double gpu, double cpu)
     {

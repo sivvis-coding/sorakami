@@ -39,6 +39,8 @@ public interface IHandheld : IDisposable
     IReadOnlyList<string> Helpers();
     int RefreshHz();
     bool OnBattery { get; }
+    /// <inheritdoc cref="Machine.HasBattery"/>
+    bool HasBattery { get; }
     Permission Permission();
     Task<bool> Grant();
     string? Resolve(string path, string? gameFolder);
@@ -154,6 +156,7 @@ public sealed class WindowsHandheld : IHandheld
     public IReadOnlyList<string> Helpers() => Machine.Helpers();
     public int RefreshHz() => Machine.RefreshHz();
     public bool OnBattery => Machine.OnBattery;
+    public bool HasBattery => Machine.HasBattery;
     public Permission Permission() => _permission.State();
     public Task<bool> Grant() => _permission.Grant();
     public string? Resolve(string path, string? gameFolder) => KnownFolders.Resolve(path, gameFolder);

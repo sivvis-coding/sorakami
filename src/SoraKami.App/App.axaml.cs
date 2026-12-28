@@ -47,12 +47,16 @@ public sealed class App : Application
             var model = new MainModel(hub, voice, onScreen) { Shown = !Background };
             var window = new MainWindow { DataContext = model };
             var widget = new WidgetWindow();
-            widget.DataContext = new WidgetModel(hub, voice, onScreen, widget.Leave, () => widget.Afterwards(Open));
+            var sizes = new Sizes(hub, widget, window);
+            widget.DataContext = new WidgetModel(hub, voice, onScreen, widget.Leave, sizes.Grow);
+            var counter = new CounterWindow { DataContext = new CounterModel(hub, onScreen, () => widget.IsVisible || window.IsActive) };
+            model.GameAsked += sizes.ToGame;
+            model.SmallAsked += sizes.Shrink;
             var stop = new CancellationTokenSource();
             var summon = new Summon(() => hub.Calls);
             summon.Called += what => onScreen(() =>
             {
-                if (widget.Call(what, window, playing: hub.Active is not null, Open) is not { } brought) return; // it was to put it away
+                if (sizes.Call(what) is not { } brought) return; // it was to put it away
                 var when = DateTime.Now;
                 DispatcherTimer.RunOnce(() => // Windows takes a moment
                 {
@@ -72,29 +76,28 @@ public sealed class App : Application
                 if (e.CloseReason != WindowCloseReason.WindowClosing) return; // the app is ending, and closes it itself
                 e.Cancel = true;
                 if (Demo) onScreen(() => desktop.Shutdown());
-                else window.Hide();
+                else sizes.ToGame();
             };
             model.Settings.QuitAsked += () => desktop.Shutdown();
-            model.Wanted += () => widget.Afterwards(Open);
-            var icon = new TrayIcon { ToolTipText = "SoraKami", Menu = [Item("Abrir", Open), Item("Widget", widget.Toggle), Item("Salir", () => desktop.Shutdown())] };
-            icon.Clicked += (_, _) => Open();
+            model.Wanted += sizes.OpenLater;
+            var icon = new TrayIcon { ToolTipText = "SoraKami", Menu = [Item("Abrir", sizes.Open), Item("Widget", sizes.Toggle), Item("Salir", () => desktop.Shutdown())] };
+            icon.Clicked += (_, _) => sizes.Open();
             bool? light = null;
             Paint();
             // Nobody says when only the taskbar changes.
             var paint = DispatcherTimer.Run(() => { Paint(); return true; }, TimeSpan.FromSeconds(15));
             TrayIcon.SetIcons(this, [icon]);
             if (!Background) window.Show();
-            else if (FromLink) onScreen(Panel);
+            else if (FromLink) onScreen(sizes.Bring);
             else if (model.Settings.OpenedAlone(DateTime.Now) is { } ready) new NoticeWindow(ready).Show();
             if (NotReplaced) model.Library.Update.Failed();
             // By then this version works, and the one before is not needed.
             DispatcherTimer.RunOnce(() => Task.Run(hub.Handheld.Updates.Tidy), TimeSpan.FromMinutes(1));
-            if (ShowWidget) DispatcherTimer.RunOnce(widget.Toggle, TimeSpan.FromSeconds(12));
+            if (ShowWidget) DispatcherTimer.RunOnce(sizes.Toggle, TimeSpan.FromSeconds(12));
             // Opening the program again brings back the one that is by the clock.
-            var again = Again is { } a ? ThreadPool.RegisterWaitForSingleObject(a, (_, _) => onScreen(Open), null, Timeout.Infinite, executeOnlyOnce: false) : null;
-            var asked = AskedForPanel is { } p ? ThreadPool.RegisterWaitForSingleObject(p, (_, _) => onScreen(Panel), null, Timeout.Infinite, executeOnlyOnce: false) : null;
-            void Panel() => widget.Bring(() => OperatingSystem.IsWindows() && hub.ActiveProcess is { } game ? FrontWindow.Of(game) : 0);
-            desktop.Exit += (_, _) => { again?.Unregister(null); asked?.Unregister(null); paint.Dispose(); icon.Dispose(); stop.Cancel(); summon.Dispose(); };
+            var again = Again is { } a ? ThreadPool.RegisterWaitForSingleObject(a, (_, _) => onScreen(sizes.Open), null, Timeout.Infinite, executeOnlyOnce: false) : null;
+            var asked = AskedForPanel is { } p ? ThreadPool.RegisterWaitForSingleObject(p, (_, _) => onScreen(sizes.Bring), null, Timeout.Infinite, executeOnlyOnce: false) : null;
+            desktop.Exit += (_, _) => { again?.Unregister(null); asked?.Unregister(null); paint.Dispose(); icon.Dispose(); counter.Close(); stop.Cancel(); summon.Dispose(); };
 
             // On a dark taskbar the dark one would not be seen.
             void Paint()
@@ -104,14 +107,6 @@ public sealed class App : Application
                 light = now;
                 using var file = AssetLoader.Open(new($"avares://SoraKami/Assets/{(now ? "black" : "white")}.ico"));
                 window.Icon = icon.Icon = new(file);
-            }
-
-            void Open()
-            {
-                window.Show();
-                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
-                window.Activate();
-                if (OperatingSystem.IsWindows() && window.TryGetPlatformHandle() is { } me) FrontWindow.Take(me.Handle);
             }
 
             // Whatever ends the app, the driver goes back to how it was.
