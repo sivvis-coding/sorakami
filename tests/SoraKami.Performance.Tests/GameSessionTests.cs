@@ -900,26 +900,24 @@ public class GameSessionTests : InFolder
         Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
     }
 
-    /// <summary>With the shortcut of the driver, without going anywhere.</summary>
-    [Fact]
-    public void What_is_changed_again_after_being_told_stays_though_the_panel_comes()
+    /// <summary>As the game opens and again later, before the player comes. Nobody has chosen that.</summary>
+    [Theory, InlineData(6), InlineData(61)]
+    public void What_a_program_puts_back_twice_is_still_not_a_choice(int first)
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
         var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
-        Play(s, 40, 11);
-        void Change() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
-        Change();
+        void Back() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        if (first > 10) Play(s, 40, 31);
+        Back();
+        Play(s, 40, first);
+        Assert.False(_amd.Now.Afmf!.Value.On);
+        Back();
+        Play(s, 40, 31);
+        s.Away(panel: true);
+        Assert.Equal(new(), s.Theirs(_amd.Now));
+        s.Here();
         Play(s, 40, 31);
         Assert.False(_amd.Now.Afmf!.Value.On);
-        Change();
-        for (int i = 0; i < 3; i++)
-        {
-            s.Away(panel: true);
-            s.Here();
-            Play(s, 40, 31);
-            Assert.True(_amd.Now.Afmf!.Value.On);
-        }
-        Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
     }
 
     /// <summary>Nobody has measured since they came back, or nobody may.</summary>

@@ -117,7 +117,6 @@ public sealed class GameSession
             // Nobody has looked since the panel is open. What is sent now goes over what somebody has turned on meanwhile, so they are told.
             var lost = back || plan.Driver != _plan.Driver ? new() : Lost();
             if (limit || !Insist()) NoticeOthers();
-            _chosen &= plan.Driver == _plan.Driver;
             bool theirs = _limiter == Limiter.Another, given = _given is { } old && old.Target == plan.Target;
             if (!same) _keeper = new(plan.Target, _refreshHz);
             if (!same && !back) _given = limit ? null : theirs ? _plan : given ? null : _given;
@@ -368,12 +367,7 @@ public sealed class GameSession
     private const int LooksToPause = 3;
     private bool Paused => _quiet >= LooksToPause;
 
-    private void Coming()
-    {
-        // On again after it was sent again, and before the player came: it is what they were told to do to keep it.
-        if (_resent) _chosen |= Try(() => _driver is null ? new() : PutBack(_driver.Read())) != new DriverState();
-        (_coming, _insisted, _resent) = (2, false, false);
-    }
+    private void Coming() => (_coming, _insisted, _resent) = (2, false, false);
 
     /// <summary>How it goes now. What was measured with another plan or another limit says less about this one, but more than a few seconds.</summary>
     public FrameStats Going => WithThis is { Seconds: >= 60 } enough ? enough : Overall;
@@ -489,6 +483,7 @@ public sealed class GameSession
 
     // The same with the options as the game opens, and later with those that have to be off: the profiles of other programs may turn them on
     // minutes after that. The player may have too, but for that they go somewhere else: then they are told, and the second time it stays.
+    // Without going anywhere, as with a shortcut, nobody can tell them from a profile, which may well do it more than once.
     private bool InsistOnOptions()
     {
         // Whoever changes the limit may have changed the rest too, and with the limit goes what is written down of it.
@@ -503,14 +498,13 @@ public sealed class GameSession
         Apply(Again(lost));
         return true;
     }
-    private const string SentAgain = "Otro programa ha cambiado los ajustes de AMD. Los he puesto otra vez como los tienes aquí. Si has sido tú, cámbialos otra vez y los dejo así.";
+    private const string SentAgain = "Otro programa ha cambiado los ajustes de AMD. Los he puesto otra vez como los tienes aquí. Si has sido tú, hazlo desde AMD Software: a la segunda vez los dejo así.";
     private const int WindowsToOpen = 2, WindowsToSee = PerMinute / 2; // reading them all takes a while
     private int _opening; // windows left in which the game has just been opened
     private int _unseen;
     private bool _resent; // since they came
     private bool _elsewhere; // they have been somewhere else, and the options have not been seen as they should be since
     private bool _doubted; // sent again after that, once
-    private bool _chosen; // changed again after being told, and it stays until it is seen as it should be
 
     private DriverState Again(DriverState lost)
     {
@@ -525,7 +519,7 @@ public sealed class GameSession
         {
             if (_driver is null || _plan.Driver is null) return new();
             var back = PutBack(_driver.Read(), opening);
-            if (back == new DriverState()) _elsewhere = _chosen = false;
+            if (back == new DriverState()) _elsewhere = false;
             return LeaveIt ? new() : back;
         });
     }
@@ -534,7 +528,7 @@ public sealed class GameSession
         try { return read(); }
         catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { return new(); }
     }
-    private bool LeaveIt => _resent || _chosen || _elsewhere && _doubted;
+    private bool LeaveIt => _resent || _elsewhere && _doubted;
     private DriverState PutBack(DriverState now, bool all = false) =>
         _plan.Driver is { } wanted ? wanted.Only(_driver!.PutBack(now)).Where(of => all || of(wanted) is { On: false }) : new();
 

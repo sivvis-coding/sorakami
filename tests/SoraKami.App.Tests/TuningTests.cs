@@ -99,6 +99,8 @@ public class TuningTests
         Say(s, "Apunta una sugerencia: un modo noche.");
         Assert.Equal("Apuntar · Decirlo otra vez · No", Buttons(s));
         Assert.StartsWith("«Un modo noche.»\n\n¿Lo apunto como sugerencia?", It(s).Text);
+        Assert.Contains("Un modo noche", string.Join(" ", s.Handheld.Mouth.Said));
+        Assert.Contains("¿Lo apunto como sugerencia?", string.Join(" ", s.Handheld.Mouth.Said));
         Assert.Empty(s.Hub.Reports.Pending());
         s.Shot("tuning-note");
         Press(s, "No");
