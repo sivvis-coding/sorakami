@@ -13,7 +13,7 @@ public class ColourTests
     private static readonly (string Ink, string Paper, double Least)[] Pairs =
     [
         ("Text", "Ground", 7), ("Text", "Card", 7), ("Text", "Key", 7), ("Text", "Picked", 7), ("Soft", "Ground", 4.5), ("Soft", "Card", 4.5),
-        ("OnChosen", "Chosen", 4.5), ("OnMain", "Main", 4.5), ("Text", "Chosen", 7), ("Main", "Track", 3), ("Main", "Chosen", 3), ("Star", "Card", 3), ("Star", "Picked", 3),
+        ("OnChosen", "Chosen", 4.5), ("OnMain", "Main", 4.5), ("Text", "Chosen", 7), ("Main", "Track", 3), ("Main", "Chosen", 3), ("Star", "Card", 3), ("Star", "Ground", 3), ("Star", "Picked", 3),
         ("Fur", "Card", 7), ("Fur", "Ground", 7), ("Fur", "Screen", 7), ("Line", "Card", 2), ("Main", "Card", 3),
     ];
 

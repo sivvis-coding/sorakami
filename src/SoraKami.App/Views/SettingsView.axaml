@@ -43,6 +43,17 @@
           <TextBlock Classes="note" Text="Para hablarme salgo siempre pequeño. De uno a otro se pasa con «Abrir entero» y «Hacer pequeño»." />
         </StackPanel></Border>
         <Border Classes="card"><StackPanel Spacing="12">
+          <TextBlock Classes="title" Text="Mientras juegas" />
+          <Button Content="{Binding CounterText}" Classes.chosen="{Binding Counts}" Command="{Binding ToggleCounterCommand}" />
+          <WrapPanel ItemSpacing="14" LineSpacing="14" IsVisible="{Binding Counts}">
+            <Button Content="Arriba a la izquierda" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.TopLeft}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.TopLeft}" />
+            <Button Content="Arriba a la derecha" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.TopRight}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.TopRight}" />
+            <Button Content="Abajo a la izquierda" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.BottomLeft}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.BottomLeft}" />
+            <Button Content="Abajo a la derecha" Classes.chosen="{Binding Corner, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static a:Corner.BottomRight}}" Command="{Binding PutInCommand}" CommandParameter="{x:Static a:Corner.BottomRight}" />
+          </WrapPanel>
+          <TextBlock Classes="note" Text="En una esquina, los FPS que dibuja el juego y su límite. Los que añade AMD entre medias no los cuento. En pantalla completa exclusiva no se ve: para verlo, elige «sin bordes» en las opciones del juego, aunque así algunos se saltan el límite." />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel Spacing="12">
           <TextBlock Classes="title" Text="Biblioteca" />
           <Button Content="Añadir un juego que no es de Steam" Command="{Binding ChooseCommand}" />
           <StackPanel IsVisible="{Binding Choosing}" Spacing="12">

@@ -3,7 +3,8 @@
 The screens, and the only place where modules meet.
 
 - **`IHandheld`** is everything the screens need from the machine. `WindowsHandheld` is the real one; `DemoHandheld` pretends, for tests, screenshots and `--demo`.
-- **Two windows, one app:** `MainWindow` has everything; `WidgetWindow` is the panel that comes out over a game, with only what is useful while playing. Both are a `PadWindow`, which is what makes them work with a gamepad. `NoticeWindow` only says for a moment that SoraKami is there, and takes no controls.
+- **Two windows, one app:** `MainWindow` has everything; `WidgetWindow` is the panel that comes out over a game, with only what is useful while playing. Both are a `PadWindow`, which is what makes them work with a gamepad. Only one of the two is there at a time: whatever opens, swaps or puts them away goes through `Sizes`, and nothing else shows them. `NoticeWindow` only says for a moment that SoraKami is there, and takes no controls.
+- **`CounterWindow`** is the FPS in a corner of the game, if the player turns it on. It is only to be looked at: it must never be active, because then the game would not be in front, and what is clicked goes through it. How it is, and with which size SoraKami comes over a game, is `GameHub.OverGame`.
 - **`Models/`** holds what each screen shows and does, without knowing how it looks. **`Views/`** is how it looks.
 - **Everything must work with the gamepad:** D-pad to move, A to press, B to go back, LB/RB to change tab, X to play, Y to talk, right stick to read what does not fit.
 - **`ListenModel`** is the player talking, the only one that opens the microphone. There is one for both windows, and it lets go of it, and of the memory it takes, as soon as the player goes away.

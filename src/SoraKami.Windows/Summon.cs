@@ -165,6 +165,19 @@ public static unsafe partial class FrontWindow
     /// <summary>Without waiting for it: a game that is busy would hold us too.</summary>
     internal static void Unfold(nint window) { const int Restore = 9; if (IsPutAway(window)) ShowWindowAsync(window, Restore); }
 
+    /// <summary>What a window has to be so that nobody but the eyes finds it: what is clicked goes to the one under it, it never comes to the front and it is not in any list.</summary>
+    public const uint OnlyToLookAt = 0x80000 /* layered */ | 0x20 /* transparent, but only to the mouse */ | 0x08000000 /* never active */ | 0x80 /* not listed */;
+    /// <summary>One of those is not drawn until somebody says how much of it is seen: here, all.</summary>
+    public static void Reveal(nint window) { const uint HowMuch = 2; SetLayeredWindowAttributes(window, 0, 255, HowMuch); }
+
+    /// <summary>Where a window draws, without its frame, on the screen. Null if there is no such place.</summary>
+    public static (int Left, int Top, int Right, int Bottom)? Inside(nint window)
+    {
+        if (window == 0 || !GetClientRect(window, out var r) || r.Right <= 0 || r.Bottom <= 0) return null;
+        Point corner = default;
+        return ClientToScreen(window, ref corner) ? (corner.X, corner.Y, corner.X + r.Right, corner.Y + r.Bottom) : null;
+    }
+
     /// <summary>The window of a program, or 0.</summary>
     public static nint Of(int process)
     {
@@ -186,6 +199,10 @@ public static unsafe partial class FrontWindow
 
     [LibraryImport("dwmapi.dll")] private static partial int DwmSetWindowAttribute(nint window, uint what, in uint value, uint size);
     private struct Rect { public int Left, Top, Right, Bottom; }
+    private struct Point { public int X, Y; }
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetLayeredWindowAttributes(nint window, uint colour, byte seen, uint what);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetClientRect(nint window, out Rect at);
+    [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool ClientToScreen(nint window, ref Point at);
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetWindowRect(nint window, out Rect at);
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsIconic(nint window);

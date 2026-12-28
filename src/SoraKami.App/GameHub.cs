@@ -117,6 +117,8 @@ public sealed class GameHub : IDisposable
     public KnownGame? Active => _running?.Game;
     /// <summary>The program of that game.</summary>
     public int? ActiveProcess => _running?.ProcessId;
+    /// <summary>That game is what is in front right now, without waiting for the next look.</summary>
+    public bool InFront => ActiveProcess is { } game && Handheld.Look(game).Front?.Id == game;
     public GameSession? Session { get; private set; }
 
     /// <summary>A game was opened or closed. Raised from any thread.</summary>
@@ -125,6 +127,8 @@ public sealed class GameHub : IDisposable
     public event Action? GamesChanged;
     /// <summary>New measurements, or something to tell the player. Raised from any thread.</summary>
     public event Action<LiveState>? Live;
+    /// <summary>The FPS of the last second of play, for the counter. Raised from another thread.</summary>
+    public event Action<double>? Paced;
     /// <summary>What is agreed on for the game with this id is another thing now, whoever has changed it. The app and the widget may both be showing it. Raised from any thread.</summary>
     public event Action<string>? PlanChanged;
     public event Action<Notice>? Message;
@@ -309,9 +313,10 @@ public sealed class GameHub : IDisposable
     public OverGame OverGame
     {
         get => _overGame ??= SafeFile.Read<OverGame>(OverGamePath) is { IsFine: true } saved ? saved : new();
-        set { if (value == OverGame) return; SafeFile.Write(OverGamePath, value); _overGame = value; }
+        set { if (value == OverGame) return; SafeFile.Write(OverGamePath, value); _overGame = value; OverGameChanged?.Invoke(); }
     }
     private OverGame? _overGame;
+    public event Action? OverGameChanged;
 
     private string XboxStartPath => Path.Combine(Handheld.DataFolder, "started-in-xbox-mode");
     /// <summary>Windows has opened it in Xbox mode since the player asked for it. Whether it is on that list cannot be asked, but this is better: it has worked.</summary>
@@ -763,6 +768,7 @@ public sealed class GameHub : IDisposable
     private void StartMeasuring()
     {
         if (Session is not { } session || _running is not { } running || _measuring is not null || Handheld.Permission() != Permission.Granted) return;
+        var meter = new FpsMeter();
         try { _measuring = Handheld.Measure(running.ProcessId, Measured, (told, why) => MeasuringStopped(session, told, why)); }
         catch (Exception e) when (Trouble.Expected(e))
         {
@@ -771,6 +777,7 @@ public sealed class GameHub : IDisposable
         }
         void Measured(Frame frame)
         {
+            if (meter.Add(frame) is { } fps) Paced?.Invoke(fps);
             if (Volatile.Read(ref _notMeasuring) is not null) NoLonger(ref _notMeasuring);
             session.Add(frame);
         }

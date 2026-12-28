@@ -49,6 +49,7 @@ public sealed class App : Application
             var widget = new WidgetWindow();
             var sizes = new Sizes(hub, widget, window);
             widget.DataContext = new WidgetModel(hub, voice, onScreen, widget.Leave, sizes.Grow);
+            var counter = new CounterWindow { DataContext = new CounterModel(hub, onScreen, () => widget.IsVisible || window.IsActive) };
             model.GameAsked += sizes.ToGame;
             model.SmallAsked += sizes.Shrink;
             var stop = new CancellationTokenSource();
@@ -96,7 +97,7 @@ public sealed class App : Application
             // Opening the program again brings back the one that is by the clock.
             var again = Again is { } a ? ThreadPool.RegisterWaitForSingleObject(a, (_, _) => onScreen(sizes.Open), null, Timeout.Infinite, executeOnlyOnce: false) : null;
             var asked = AskedForPanel is { } p ? ThreadPool.RegisterWaitForSingleObject(p, (_, _) => onScreen(sizes.Bring), null, Timeout.Infinite, executeOnlyOnce: false) : null;
-            desktop.Exit += (_, _) => { again?.Unregister(null); asked?.Unregister(null); paint.Dispose(); icon.Dispose(); stop.Cancel(); summon.Dispose(); };
+            desktop.Exit += (_, _) => { again?.Unregister(null); asked?.Unregister(null); paint.Dispose(); icon.Dispose(); counter.Close(); stop.Cancel(); summon.Dispose(); };
 
             // On a dark taskbar the dark one would not be seen.
             void Paint()

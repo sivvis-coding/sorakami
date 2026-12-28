@@ -146,13 +146,24 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
     public bool ComesSmall => hub.OverGame.How == Comes.Small;
     public bool ComesWhole => hub.OverGame.How == Comes.Whole;
     public bool ComesAsLast => hub.OverGame.How == Comes.AsLast;
-    [RelayCommand]
-    private void Come(Comes how)
+    [RelayCommand] private void Come(Comes how) => Set(hub.OverGame with { How = how });
+    private void Set(OverGame how)
     {
-        try { (hub.OverGame, Problems) = (hub.OverGame with { How = how }, ""); }
+        try { (hub.OverGame, Problems) = (how, ""); }
         catch (Exception e) when (Trouble.Expected(e)) { Problems = Trouble.Text(e); }
-        foreach (var what in new[] { nameof(ComesSmall), nameof(ComesWhole), nameof(ComesAsLast) }) OnPropertyChanged(what);
+        foreach (var what in new[] { nameof(ComesSmall), nameof(ComesWhole), nameof(ComesAsLast), nameof(Counts), nameof(CounterText), nameof(Corner) }) OnPropertyChanged(what);
     }
+
+    public bool Counts => hub.OverGame.Counter;
+    public string CounterText => $"Contador de FPS: {(Counts ? "sí" : "no")}";
+    public Corner Corner => hub.OverGame.Corner;
+    [RelayCommand]
+    private void ToggleCounter()
+    {
+        Set(hub.OverGame with { Counter = !Counts });
+        if (Counts && Problems.Length == 0) Problems = PerformanceModel.NotAllowed(hub.Handheld.Permission()) ?? "";
+    }
+    [RelayCommand] private void PutIn(Corner corner) => Set(hub.OverGame with { Corner = corner });
 
     public bool FromGameBar => _fromGameBar ??= hub.Handheld.OpensFromGameBar;
     private bool? _fromGameBar;
