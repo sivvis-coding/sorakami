@@ -268,8 +268,10 @@ public sealed partial class PerformanceModel : ObservableObject
     public bool Saving => Plan.Saving;
     public string SavingText => Saving ? "Ahorrar vatios: sí" : "Ahorrar vatios: no";
     [RelayCommand] private void ToggleSaving() => Change(plan => plan with { Saving = !plan.Saving }, limit: false);
+    /// <summary>The same, though now nobody knows the mode of the console, and it has to be said why there is no button.</summary>
+    public bool HasWatts => Plan.Target is not null && _hub.Handheld.Power is not null;
     /// <summary>What has been found, or whether it is worth looking.</summary>
-    public string? WattsText => !CanSave ? null : Session is { } s ? s.State switch
+    public string? WattsText => !HasWatts ? null : !CanSave ? "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. Ahora no sé en qué modo está la consola." : Session is { } s ? s.State switch
         {
             { Watts: { } watts, Found: true, Cap: { } cap } => $"Te basta con {watts} W para ir a {cap} FPS.",
             { Watts: { } watts } => $"Buscando los vatios justos: ahora {watts} W.",

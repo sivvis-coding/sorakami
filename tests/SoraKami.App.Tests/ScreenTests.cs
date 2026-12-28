@@ -445,6 +445,24 @@ public class ScreenTests
     }
 
     [AvaloniaFact]
+    public void Without_knowing_the_mode_of_the_console_it_says_why_there_are_no_watts_to_save()
+    {
+        using var s = new Stage();
+        s.Handheld.WithWatts();
+        s.Show();
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Press(Pad.A);
+        var tab = s.Game.Performance;
+        Assert.Equal((true, true, null), (tab.CanSave, tab.HasWatts, tab.WattsText));
+        s.Handheld.Asus.Picked = 7;
+        tab.Refresh();
+        Assert.Equal((false, true, "Para ahorrar vatios, elige Silencio, Rendimiento o Turbo en Armoury Crate. Ahora no sé en qué modo está la consola."), (tab.CanSave, tab.HasWatts, tab.WattsText));
+        s.Handheld.Power = null; // another machine
+        tab.Refresh();
+        Assert.False(tab.HasWatts);
+    }
+
+    [AvaloniaFact]
     public void A_title_screen_says_nothing_of_how_a_mode_goes()
     {
         using var s = new Stage([Pretty]);

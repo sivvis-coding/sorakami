@@ -24,7 +24,8 @@ public sealed class PowerException(string message) : DriverException(message);
 /// The only way to change the watts. It never goes over those of the mode that the player has on, and writes that mode down before the
 /// first change, so it can be put back even if the app dies in between.
 /// </summary>
-public sealed class PowerGuard(IPower power, string undoFile)
+/// <param name="patience">What a mode may take to be known, as while it is being changed.</param>
+public sealed class PowerGuard(IPower power, string undoFile, TimeSpan? patience = null)
 {
     private sealed record Undo(int Mode);
     private readonly Lock _lock = new();
@@ -56,8 +57,20 @@ public sealed class PowerGuard(IPower power, string undoFile)
         lock (_lock)
         {
             if (!Changed) return;
-            if (SafeFile.Read<Undo>(undoFile) is { } undo && (power.Mode() ?? undo.Mode) == undo.Mode) power.Back(undo.Mode);
+            if (SafeFile.Read<Undo>(undoFile) is { } undo && (Settled() ?? undo.Mode) == undo.Mode) power.Back(undo.Mode);
             File.Delete(undoFile);
+        }
+    }
+
+    // With the charger the mode changes by itself, and for a moment nobody can tell which one it is. The one from before would go over the new one.
+    private int? Settled()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            if (power.Mode() is { } mode) return mode;
+            if (clock.Elapsed >= (patience ?? TimeSpan.FromSeconds(1))) return null;
+            Thread.Sleep(50);
         }
     }
 }

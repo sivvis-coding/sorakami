@@ -208,3 +208,21 @@ public class FrontWindowTests
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool DestroyWindow(nint window);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PeekMessageW(byte[] message, nint window, uint from, uint to, int remove);
 }
+
+public class AsusPowerTests
+{
+    [Theory]
+    [InlineData(0, "Performance", true)] // as seen on the ROG Xbox Ally X
+    [InlineData(1, "Turbo", true)]
+    [InlineData(1, "PD Turbo", true)]
+    [InlineData(2, "Silent", true)]
+    [InlineData(0, "Turbo", false)] // one of both has yet to change
+    [InlineData(2, "Equilibrado", false)]
+    [InlineData(1, null, false)]
+    [InlineData(4, "Performance", false)]
+    [InlineData(7, "Silent", false)]
+    public void The_mode_is_only_known_when_both_say_the_same(int index, string? plan, bool known) => Assert.Equal(known, AsusPower.Agree(index, plan));
+
+    [Fact]
+    public void Windows_says_which_power_plan_is_on() { if (OperatingSystem.IsWindows()) Assert.False(string.IsNullOrWhiteSpace(AsusPower.PowerPlan())); }
+}
