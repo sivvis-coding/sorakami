@@ -17,14 +17,14 @@ public class PowerTests : InFolder
     }
 
     private readonly FakePower _asus = new();
-    private PowerGuard Guard() => new(_asus, Path.Combine(_root, "power.json"));
+    private PowerGuard Guard(TimeSpan? patience = null) => new(_asus, Path.Combine(_root, "power.json"), patience ?? TimeSpan.FromMinutes(1));
     private static readonly GamePlan Saving = new(60, Saving: true);
 
-    private GameSession Session(GamePlan plan, (int, int)? enough = null)
+    private GameSession Session(GamePlan plan, (int, int)? enough = null, TimeSpan? patience = null)
     {
         var amd = new Quiet();
         var s = new GameSession("G", plan, new(amd, Path.Combine(_root, "undo.json")), new(Path.Combine(_root, "log.jsonl")),
-            () => new(true, "", "", 0, false, 0, amd.Read(), [], [], null), 120, Guard(), enough);
+            () => new(true, "", "", 0, false, 0, amd.Read(), [], [], null), 120, Guard(patience), enough);
         s.Start();
         return s;
     }
@@ -325,6 +325,20 @@ public class PowerTests : InFolder
         Assert.Equal((10, true), (_asus.Watts, s.State.Found)); // and it goes on saving from there
         s.End();
         Assert.Equal(17, _asus.Watts);
+    }
+
+    /// <summary>As with another power plan of Windows, which no mode has.</summary>
+    [Fact]
+    public void If_the_mode_is_never_known_again_the_console_does_not_stay_short_of_watts()
+    {
+        var s = Session(Saving, patience: TimeSpan.FromMilliseconds(20));
+        Play(s, 3, needs: 10);
+        Assert.True(_asus.Watts < 25);
+        _asus.Now = null;
+        Play(s, 1, needs: 10);
+        Thread.Sleep(150);
+        s.Look();
+        Assert.Equal((1, 25, false), (_asus.Now, _asus.Watts, Guard().Changed));
     }
 
     [Fact]

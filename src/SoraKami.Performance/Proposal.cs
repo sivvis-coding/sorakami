@@ -66,7 +66,7 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
     {
         // Frames in between stay too. They cost a little and it is they that make it hold, so by its FPS they would come and go with each press.
         if (now.Driver.Afmf is { On: true }) own = own with { Driver = own.Driver with { Afmf = now.Driver.Afmf } };
-        if (Advisor.IsOn(now, Option.FrameGeneration)) own = own with { Settings = own.Settings.With(new Dictionary<Option, string> { [Option.FrameGeneration] = now.Settings[Option.FrameGeneration] }) };
+        if (Advisor.IsOn(now, Option.FrameGeneration) && now.Settings.TryGetValue(Option.FrameGeneration, out var on)) own = own with { Settings = own.Settings.With(new Dictionary<Option, string> { [Option.FrameGeneration] = on }) };
         var what = For(PlayMode.Performance, now, hz, own, low);
         return low || !falls || Proposals.ChangesAny(what, now) ? what : For(PlayMode.Performance, now, hz, own, low: true);
     }

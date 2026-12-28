@@ -533,7 +533,7 @@ public class AdvisorTests
     [Fact]
     public void No_game_folder_can_break_a_mode()
     {
-        foreach (var game in Games().Append(Rich).Append(Plain))
+        foreach (var game in Games().Append(Rich).Append(Plain).Append(Plain with { AlwaysHas = Enum.GetValues<Option>() }))
         foreach (var mode in Enum.GetValues<PlayMode>())
         foreach (var fps in new[] { 0, 25, 45, 70, 118 })
         foreach (var limit in Enum.GetValues<Limit>())
@@ -550,6 +550,14 @@ public class AdvisorTests
             Assert.All(what.Set, o => Assert.True(game.Settings!.Options[o.Key].Allows(o.Value), $"{game.Name}: {o}"));
             Assert.Null(Advisor.Against(now with { Settings = own.Settings }, Done(what, now))); // what the player had is not for a mode to argue with
             Assert.Equal(mode == PlayMode.Performance ? 120 : 60, what.Plan.Target);
+            if (mode == PlayMode.Quality) continue;
+            foreach (var falls in new[] { false, true })
+            {
+                what = Proposal.Again(now, 120, falls, low, own);
+                Assert.All(what.Set, o => Assert.True(game.Settings!.Options[o.Key].Allows(o.Value), $"{game.Name}: {o}"));
+                Assert.Null(Advisor.Against(now with { Settings = own.Settings.With(now.Settings.Where(o => o.Key == Option.FrameGeneration).ToDictionary()) }, Done(what, now))); // those stay
+                Assert.True(what.Low || !low);
+            }
         }
     }
 }
