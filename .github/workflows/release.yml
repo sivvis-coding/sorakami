@@ -6,10 +6,12 @@ on:
 permissions:
   contents: read
 jobs:
-  # Runs other people's code (packages and tests), so it cannot write to the repository.
+  test:
+    uses: ./.github/workflows/build.yml
+  # Runs other people's code, as the tests do, so it cannot write to the repository.
   build:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -17,7 +19,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test --blame-hang-timeout 5m --blame-hang-dump-type none # as in build.yml
       - run: dotnet publish src/SoraKami.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:Version=$($env:GITHUB_REF_NAME.TrimStart("v")) -o out
       - run: tools/smoke.ps1 out/SoraKami.exe
       - run: (Get-FileHash out/SoraKami.exe -Algorithm SHA256).Hash + "  SoraKami.exe" | Out-File out/SHA256.txt -Encoding ascii
@@ -33,7 +34,7 @@ jobs:
   widget:
     uses: ./.github/workflows/widget.yml
   publish:
-    needs: [build, widget]
+    needs: [test, build, widget]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -44,7 +45,7 @@ jobs:
           path: out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: widget-true
+          name: widget
           path: widget
       # With this name SoraKami looks for it.
       - run: find widget -name '*.msix' -not -path '*/Dependencies/*' -exec mv {} out/SoraKami.Widget.msix ';' && test -s out/SoraKami.Widget.msix
