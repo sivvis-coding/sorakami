@@ -122,6 +122,7 @@ internal sealed partial class Panel : UserControl
             {
                 using var pipe = new NamedPipeClientStream(".", PanelAct.Pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
                 await Task.Run(() => pipe.ConnectAsync(500));
+                if (_closed) return;
                 await Write(pipe, new(PanelSays.Hello, PanelAct.Version));
                 _pipe = pipe;
                 SaySize();

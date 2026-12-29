@@ -60,11 +60,13 @@ internal sealed partial class App : Application
         var claude = new Button { Content = "Abrir Claude (botón Vista)", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(12, 8, 12, 8), IsTabStop = false };
         var turnOn = new Button { Content = "Encender SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
         var without = new StackPanel { Padding = new(20), Spacing = 16, Children = { told, turnOn } };
-        var note = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = Help };
+        var note = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = Help };
+        var failed = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = NoClaude };
         // Until it has been tried on the handheld: what gets here, to know why something does not answer.
-        var trial = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new(12, 2, 12, 0) };
-        void Tell(string key) => trial.Text = $"Prueba: última pulsación {key}, {frame.ActualWidth:0} × {frame.ActualHeight:0}, {(_widget is not { } w ? "sin Game Bar" : w.CompactModeEnabled ? "modo compacto" : "modo normal")}";
-        frame.SizeChanged += (_, _) => Tell("ninguna");
+        var trial = new TextBlock { FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, // always one line, or it would move the panel
+            Margin = new(12, 2, 12, 0) };
+        void Tell(string key) => trial.Text = $"Prueba: {key}, {frame.ActualWidth:0} × {frame.ActualHeight:0}, {(_widget is not { } w ? "sin Game Bar" : w.CompactModeEnabled ? "modo compacto" : "modo normal")}";
+        frame.SizeChanged += (_, _) => Tell("sin pulsaciones");
 
         async Task<bool> Open(string link)
         {
@@ -74,8 +76,7 @@ internal sealed partial class App : Application
         }
         async void OpenClaude()
         {
-            if (await Open("claude:")) return;
-            (note.Text, note.Visibility) = (NoClaude, Visibility.Visible);
+            failed.Visibility = await Open("claude:") ? Visibility.Collapsed : Visibility.Visible;
         }
         claude.Click += (_, _) => OpenClaude();
         turnOn.Click += async (_, _) =>
@@ -110,11 +111,12 @@ internal sealed partial class App : Application
         };
 
         panel.Opacity = 0;
-        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
         Grid.SetRow(note, 1);
-        Grid.SetRow(trial, 2);
-        Grid.SetRow(claude, 3);
-        foreach (var part in new UIElement[] { panel, without, note, trial, claude }) all.Children.Add(part);
+        Grid.SetRow(failed, 2);
+        Grid.SetRow(trial, 3);
+        Grid.SetRow(claude, 4);
+        foreach (var part in new UIElement[] { panel, without, note, failed, trial, claude }) all.Children.Add(part);
         // Whatever has the focus, and also when there is no panel: in Xbox mode there is no other way to Claude.
         all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         {

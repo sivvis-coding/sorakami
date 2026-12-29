@@ -33,16 +33,15 @@ public sealed class GameBarPanel : IPadPlace
     private PadKeys? _keys;
     private RenderTargetBitmap? _picture;
     private byte[] _last = [], _now = [];
-    private readonly LayoutTransformControl _size;
-    private readonly Decorator _place = new(); // what grows has to be there from the start
-    private readonly WidgetView _view = new();
+    private readonly LayoutTransformControl _size = new();
+    private WidgetView? _view;
     private bool _sent; // and the widget has yet to say that it has it
     private TimeSpan? _left;
 
     /// <param name="show">Takes a picture to the widget.</param>
     public GameBarPanel(Func<int, int, ReadOnlyMemory<byte>, Task> show, Func<TopLevel>? root = null)
     {
-        (_show, _new, _size) = (show, root ?? Hidden, new() { Child = _place });
+        (_show, _new) = (show, root ?? Hidden);
         _timer.Tick += (_, _) => Look();
     }
 
@@ -91,7 +90,8 @@ public sealed class GameBarPanel : IPadPlace
         scale = Math.Min(scale, width / Wide);
         _size.LayoutTransform = new ScaleTransform(scale, scale);
         (_root!.Width, _root.Height) = (width, height);
-        (_root.PlatformImpl as IWindowImpl)?.Resize(new(width, height), WindowResizeReason.Application); // or what does not fit in the place it was born with is cut
+        double Whole(int dots) => Math.Ceiling(dots * _root.RenderScaling) / _root.RenderScaling; // Windows leaves out what is less than one
+        (_root.PlatformImpl as IWindowImpl)?.Resize(new(Whole(width), Whole(height)), WindowResizeReason.Application); // or what does not fit in the place it was born with is cut
         _picture?.Dispose();
         _picture = new(new(width, height));
         (_last, _now) = ([], new byte[width * height * 4]);
@@ -102,8 +102,7 @@ public sealed class GameBarPanel : IPadPlace
         if (_root is not null) return;
         _root = _new();
         XYFocus.SetNavigationModes(_root, XYFocusNavigationModes.Enabled);
-        (_root.DataContext, _root.Content) = (Model, _size);
-        if (IsShown) _place.Child = _view;
+        (_root.DataContext, _root.Content, _size.Child) = (Model, _size, _view = new() { IsVisible = IsShown });
         _keys = new(_root, this);
         Model.PropertyChanged += (_, c) => { if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null; };
     }
@@ -116,7 +115,7 @@ public sealed class GameBarPanel : IPadPlace
         (_last, _sent, _left) = ([], false, null);
         Model.InGameBar(true);
         Model.Appear();
-        if (_root is not null) _place.Child = _view;
+        _view?.IsVisible = true;
         _keys?.StartOver();
         _timer.Start();
     }
@@ -134,7 +133,7 @@ public sealed class GameBarPanel : IPadPlace
         if (!IsShown) return;
         IsShown = false;
         _timer.Stop();
-        _place.Child = null; // or it would go on asking for the focus, which is for the window now
+        _view?.IsVisible = false; // or it would go on asking for the focus, which is for the window now
         Model.Disappear();
         Model.InGameBar(false);
     }

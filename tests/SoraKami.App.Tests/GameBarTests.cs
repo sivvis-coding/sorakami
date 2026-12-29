@@ -26,7 +26,7 @@ public sealed class GameBarTests
         {
             if (game) S.StartGame("Full");
             GameBarPanel? panel = null;
-            Model = new(S.Hub, S.Voice, a => Avalonia.Threading.Dispatcher.UIThread.Post(a), () => panel!.Leave(), () => { });
+            Model = new(S.Hub, S.Voice, a => Avalonia.Threading.Dispatcher.UIThread.Post(a), () => panel!.GoAway(), () => { });
             Panel = panel = new((w, h, p) => { Pictures.Add((w, h, p.ToArray())); return Task.CompletedTask; }, () =>
             {
                 _root.Show();
