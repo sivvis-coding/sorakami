@@ -19,14 +19,19 @@ public sealed class GameBarTests
         public List<(int Width, int Height, byte[] Picture)> Pictures { get; } = [];
         public int Left, Came;
         public bool Answers = true;
-        private readonly Window _root = new() { WindowDecorations = WindowDecorations.None }; // what is used in Windows is not there without it
+        private readonly Window _root = new() { WindowDecorations = WindowDecorations.None, Width = 640, Height = 480 };
 
-        public Bar(bool game = true)
+        /// <param name="window">Painted in a window, which is seen, to compare.</param>
+        public Bar(bool game = true, bool window = false)
         {
             if (game) S.StartGame("Full");
             GameBarPanel? panel = null;
             Model = new(S.Hub, S.Voice, a => Avalonia.Threading.Dispatcher.UIThread.Post(a), () => panel!.Leave(), () => { });
-            Panel = panel = new((w, h, p) => { Pictures.Add((w, h, p.ToArray())); return Task.CompletedTask; }, () => { _root.Show(); return _root; }) { Model = Model, Coming = () => Came++, Leave = () => Left++ };
+            Panel = panel = new((w, h, p) => { Pictures.Add((w, h, p.ToArray())); return Task.CompletedTask; }, () =>
+            {
+                _root.Show();
+                return window ? _root : GameBarPanel.Ready(new(_root.PlatformImpl!)); // with a place of 640 × 480, as in Windows
+            }) { Model = Model, Coming = () => Came++, Leave = () => Left++ };
         }
         public void Say(PanelSays what, int a = 0, int b = 0, int c = 0) { Panel.Say(new(what, (short)a, (short)b, (short)c)); S.Settle(); Look(); }
         public void Look() { if (Answers) Panel.Say(new(PanelSays.Got)); Panel.Look(); }
@@ -60,7 +65,7 @@ public sealed class GameBarTests
     [AvaloniaTheory, InlineData(100), InlineData(150), InlineData(200)]
     public void The_picture_is_what_would_be_seen(int scale)
     {
-        using var b = new Bar();
+        using var b = new Bar(window: true);
         b.Say(PanelSays.Size, 470 * scale / 100, 600 * scale / 100, scale);
         b.Say(PanelSays.Shown);
         b.Press(Pad.Down);
@@ -194,6 +199,96 @@ public sealed class GameBarTests
         Assert.False(b.Model.Hearing);
         b.S.Until(() => !b.S.Handheld.Voice.IsOpen);
         Assert.Empty(b.S.Hub.Reports.Pending());
+    }
+
+    /// <summary>Whatever place Windows has for it.</summary>
+    [AvaloniaFact]
+    public void Nothing_in_it_is_cut()
+    {
+        using var b = new Bar();
+        b.Come();
+        Assert.Equal(new(705, 1080), b.Panel.Root!.Bounds.Size);
+        foreach (var t in b.Panel.Root.GetVisualDescendants().OfType<TextBlock>().Where(t => t is { IsEffectivelyVisible: true, TextWrapping: Avalonia.Media.TextWrapping.NoWrap }))
+            Assert.True(t.TextLayout.Width <= t.Bounds.Width + 1, $"{t.Text}: {t.TextLayout.Width} in {t.Bounds.Width}");
+    }
+
+    /// <summary>What was there before was not pressed by mistake: it has been there for a while.</summary>
+    [AvaloniaFact]
+    public void The_first_press_counts()
+    {
+        using var b = new Bar();
+        b.Come();
+        var now = b.Panel.Keys!.Clock();
+        b.Panel.Keys!.Clock = () => now;
+        b.Look();
+        now += TimeSpan.FromSeconds(1);
+        var pressed = 0;
+        ((Button)b.Panel.Root!.FocusManager!.GetFocusedElement()!).Click += (_, _) => pressed++;
+        b.Press(Pad.A);
+        Assert.Equal(1, pressed);
+    }
+
+    /// <summary>The widget may have been there before, or be there still, out of sight.</summary>
+    [AvaloniaFact]
+    public void The_window_has_the_focus_when_this_is_not_seen()
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 705, 1080, 150);
+        b.Say(PanelSays.Shown);
+        b.Say(PanelSays.Hidden);
+        var window = new WidgetWindow { DataContext = b.Model };
+        window.Bring();
+        b.S.Settle();
+        b.S.Handheld.Voice.Speed = 1;
+        foreach (var pad in new[] { Pad.RB, Pad.RB, Pad.A, Pad.Y, Pad.B, Pad.LB, Pad.Down })
+        {
+            window.Press(pad);
+            b.S.Settle();
+            b.Panel.Look();
+            TopLevel? Where() => window.FocusManager!.GetFocusedElement() is Visual v ? TopLevel.GetTopLevel(v) : null;
+            b.S.Until(() => Where() is not null); // a page that has just come takes a moment
+            Assert.Same(window, Where());
+        }
+        window.Leave();
+        b.Say(PanelSays.Shown);
+        b.Press(Pad.Down);
+        Assert.Same(b.Panel.Root, TopLevel.GetTopLevel(b.Panel.Root!.FocusManager!.GetFocusedElement() as Visual));
+        window.Close();
+    }
+
+    /// <summary>There is one panel: the buttons that call it find it there.</summary>
+    [AvaloniaFact]
+    public void Calling_it_is_for_the_one_that_is_seen()
+    {
+        using var b = new Bar();
+        var (small, whole) = (new WidgetWindow { DataContext = b.Model }, new MainWindow());
+        var sizes = new Sizes(b.S.Hub, small, whole) { Bar = b.Panel };
+        b.Come();
+        Assert.Null(sizes.Call(CallFor.Talk));
+        Assert.True(b.Model.OnAssistant);
+        Assert.Equal((0, false), (b.Left, small.IsVisible));
+        Assert.Null(sizes.Call(CallFor.Open));
+        Assert.Equal((1, false), (b.Left, small.IsVisible));
+        b.Say(PanelSays.Hidden);
+        Assert.Same(small, sizes.Call(CallFor.Open));
+        Assert.True(small.IsVisible);
+        small.Close();
+        whole.Close();
+    }
+
+    /// <summary>The key that closes Game Bar opens it.</summary>
+    [AvaloniaFact]
+    public void Two_quick_presses_of_B_go_back_once()
+    {
+        using var b = new Bar();
+        var now = TimeSpan.FromSeconds(100);
+        b.Panel.Clock = () => now;
+        b.Come();
+        b.Press(Pad.B, Pad.B);
+        Assert.Equal(1, b.Left);
+        now += TimeSpan.FromSeconds(2); // it is still there
+        b.Press(Pad.B);
+        Assert.Equal(2, b.Left);
     }
 
     /// <summary>What is in front is Game Bar, and it is not another program where they have gone to change something (#53).</summary>

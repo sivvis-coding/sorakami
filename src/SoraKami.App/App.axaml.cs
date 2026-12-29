@@ -58,7 +58,7 @@ public sealed class App : Application
             var sizes = new Sizes(hub, widget, window);
             PanelPipe? pipe = null;
             GameBarPanel? bar = null;
-            var beside = new WidgetModel(hub, voice, onScreen, () => { if (bar?.IsShown == true) bar.Leave(); else widget.Leave(); }, sizes.Grow);
+            var beside = new WidgetModel(hub, voice, onScreen, () => { if (bar?.IsShown == true) bar.GoAway(); else widget.Leave(); }, sizes.Grow);
             widget.DataContext = beside;
             bar = new((w, h, picture) => Task.Run(() => pipe?.Show(w, h, picture) ?? Task.CompletedTask)) { Model = beside, Coming = widget.Leave, Leave = sizes.PutGameBarAway };
             sizes.Bar = bar;

@@ -5,6 +5,7 @@ using Avalonia.Controls.Embedding;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SoraKami.App.Models;
@@ -21,6 +22,8 @@ public sealed class GameBarPanel : IPadPlace
     private static readonly TimeSpan Each = TimeSpan.FromMilliseconds(50);
     /// <summary>In units. The panel is made for this width, and the widget may have another.</summary>
     internal const double Wide = 470;
+    internal static readonly TimeSpan Hurry = TimeSpan.FromSeconds(1);
+    internal Func<TimeSpan> Clock { get; set; } = () => System.Diagnostics.Stopwatch.GetElapsedTime(0);
     private const int Least = 100; // dots: with less nothing can be seen
 
     private readonly Func<int, int, ReadOnlyMemory<byte>, Task> _show;
@@ -30,13 +33,16 @@ public sealed class GameBarPanel : IPadPlace
     private PadKeys? _keys;
     private RenderTargetBitmap? _picture;
     private byte[] _last = [], _now = [];
-    private readonly LayoutTransformControl _size = new();
+    private readonly LayoutTransformControl _size;
+    private readonly Decorator _place = new(); // what grows has to be there from the start
+    private readonly WidgetView _view = new();
     private bool _sent; // and the widget has yet to say that it has it
+    private TimeSpan? _left;
 
     /// <param name="show">Takes a picture to the widget.</param>
     public GameBarPanel(Func<int, int, ReadOnlyMemory<byte>, Task> show, Func<TopLevel>? root = null)
     {
-        (_show, _new) = (show, root ?? Hidden);
+        (_show, _new, _size) = (show, root ?? Hidden, new() { Child = _place });
         _timer.Tick += (_, _) => Look();
     }
 
@@ -45,15 +51,15 @@ public sealed class GameBarPanel : IPadPlace
     public bool IsShown { get; private set; }
     /// <summary>The window of the panel has to go, because there is only one panel.</summary>
     public required Action Coming { get; init; }
-    /// <summary>Closes Game Bar, and the game is there.</summary>
+    /// <summary>Closes Game Bar, and the game is there. See <see cref="GoAway"/>.</summary>
     public required Action Leave { get; init; }
     internal TopLevel? Root => _root;
     internal PadKeys? Keys => _keys;
 
     // With a parent that is never shown, so neither is this, and Windows gives it nothing.
-    private static TopLevel Hidden()
+    private static TopLevel Hidden() => Ready(new());
+    internal static TopLevel Ready(EmbeddableControlRoot root)
     {
-        var root = new EmbeddableControlRoot();
         root.Prepare();
         root.StartRendering();
         return root;
@@ -85,9 +91,10 @@ public sealed class GameBarPanel : IPadPlace
         scale = Math.Min(scale, width / Wide);
         _size.LayoutTransform = new ScaleTransform(scale, scale);
         (_root!.Width, _root.Height) = (width, height);
+        (_root.PlatformImpl as IWindowImpl)?.Resize(new(width, height), WindowResizeReason.Application); // or what does not fit in the place it was born with is cut
         _picture?.Dispose();
         _picture = new(new(width, height));
-        (_last, _now, _sent) = ([], new byte[width * height * 4], false);
+        (_last, _now) = ([], new byte[width * height * 4]);
     }
 
     private void Begin()
@@ -95,7 +102,8 @@ public sealed class GameBarPanel : IPadPlace
         if (_root is not null) return;
         _root = _new();
         XYFocus.SetNavigationModes(_root, XYFocusNavigationModes.Enabled);
-        (_root.DataContext, _root.Content, _size.Child) = (Model, _size, new WidgetView());
+        (_root.DataContext, _root.Content) = (Model, _size);
+        if (IsShown) _place.Child = _view;
         _keys = new(_root, this);
         Model.PropertyChanged += (_, c) => { if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null; };
     }
@@ -105,11 +113,20 @@ public sealed class GameBarPanel : IPadPlace
         if (IsShown) return; // it is said again and again
         Coming();
         IsShown = true;
-        (_last, _sent) = ([], false);
+        (_last, _sent, _left) = ([], false, null);
         Model.InGameBar(true);
         Model.Appear();
+        if (_root is not null) _place.Child = _view;
         _keys?.StartOver();
         _timer.Start();
+    }
+
+    /// <summary>Back to the game. Pressed twice in a hurry it is once: what closes Game Bar opens it too.</summary>
+    public void GoAway()
+    {
+        if (!IsShown || Clock() - _left < Hurry) return;
+        _left = Clock();
+        Leave();
     }
 
     private void Go()
@@ -117,6 +134,7 @@ public sealed class GameBarPanel : IPadPlace
         if (!IsShown) return;
         IsShown = false;
         _timer.Stop();
+        _place.Child = null; // or it would go on asking for the focus, which is for the window now
         Model.Disappear();
         Model.InGameBar(false);
     }
@@ -133,7 +151,9 @@ public sealed class GameBarPanel : IPadPlace
     /// <summary>Sends how it is now, if it is not as the last time and that one has arrived.</summary>
     internal void Look()
     {
-        if (!IsShown || _sent || _picture is null) return;
+        if (!IsShown || _picture is null) return;
+        _keys!.Tick(); // what changes by itself is noticed when it does, and not at the next press
+        if (_sent) return;
         _root!.UpdateLayout();
         _picture.Render(_root);
         var (width, height) = (_picture.PixelSize.Width, _picture.PixelSize.Height);
@@ -148,6 +168,6 @@ public sealed class GameBarPanel : IPadPlace
     }
 
     bool IPadPlace.ChangeTab(int by) => Model.MoveTab(by);
-    bool IPadPlace.Back() { if (!Model.Back()) Leave(); return true; }
+    bool IPadPlace.Back() { if (!Model.Back()) GoAway(); return true; }
     void IPadPlace.Talk() => Model.NoteCommand.Execute(null);
 }

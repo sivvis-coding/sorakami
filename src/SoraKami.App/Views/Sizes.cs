@@ -31,7 +31,7 @@ public sealed class Sizes
         if (Bar is { IsShown: true }) // it is already there, only that inside Game Bar
         {
             if (what == CallFor.Talk) (_small.DataContext as WidgetModel)?.TalkNow();
-            else PutGameBarAway();
+            else Bar.GoAway();
             return null;
         }
         if (what == CallFor.Talk) // only the panel listens

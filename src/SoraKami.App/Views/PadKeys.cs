@@ -30,6 +30,8 @@ public sealed class PadKeys
     private readonly TopLevel _on;
     private readonly IPadPlace _place;
     private IFocusManager? FocusManager => _on.FocusManager;
+    /// <summary>There is one for the whole program, and it may be in another place: then it is as if there were none.</summary>
+    private IInputElement? Focused => FocusManager?.GetFocusedElement() is Visual v && TopLevel.GetTopLevel(v) == _on ? (IInputElement)v : null;
     /// <summary>Null means "start at the top".</summary>
     internal Point? LastFocus { get; set; }
     private ScrollViewer? _page; // the one that was on, if it was on any
@@ -52,7 +54,7 @@ public sealed class PadKeys
         on.AddHandler(InputElement.KeyDownEvent, Shortcuts, RoutingStrategies.Tunnel);
         on.AddHandler(InputElement.GotFocusEvent, (_, e) => { if (e.Source is Visual v) (LastFocus, _page) = (Center(v), Page(v)); }, RoutingStrategies.Bubble, handledEventsToo: true);
         // A long message at the bottom takes its place from the page, and what was chosen may be right there.
-        on.AddHandler(ScrollViewer.ScrollChangedEvent, (_, e) => { if (e.ViewportDelta.Y < 0) Dispatcher.UIThread.Post(() => (FocusManager?.GetFocusedElement() as Control)?.BringIntoView()); });
+        on.AddHandler(ScrollViewer.ScrollChangedEvent, (_, e) => { if (e.ViewportDelta.Y < 0) Dispatcher.UIThread.Post(() => (Focused as Control)?.BringIntoView()); });
         // Lists are rebuilt after each action. Never leave the gamepad without a place to be.
         on.LayoutUpdated += (_, _) => KeepFocus();
     }
@@ -62,7 +64,7 @@ public sealed class PadKeys
     internal void Tick(params IEnumerable<Pad> pressed)
     {
         var now = Clock();
-        (object?, object?) There() => FocusManager?.GetFocusedElement() is var here ? (here, (here as ContentControl)?.Content) : default;
+        (object?, object?) There() => Focused is var here ? (here, (here as ContentControl)?.Content) : default;
         void Look() { if (There() is var there && !Equals(there, _there)) (_there, _changed) = (there, now); }
         Look();
         foreach (var button in pressed)
@@ -87,7 +89,7 @@ public sealed class PadKeys
             case Pad.X: if (!Writing) _place.Play(); return;
         }
         // On a list the choice is already made by being there: A goes on to what can be done with it.
-        if (button == Pad.A && FocusManager?.GetFocusedElement() is ListBoxItem chosen)
+        if (button == Pad.A && Focused is ListBoxItem chosen)
         {
             chosen.FindAncestorOfType<UserControl>()?.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("main") && b.IsEffectivelyVisible)?.Focus(NavigationMethod.Directional);
             return;
@@ -95,7 +97,7 @@ public sealed class PadKeys
         // Everything else becomes the same key a keyboard would send, so there is only one way in.
         Key? key = button switch { Pad.Up => Key.Up, Pad.Down => Key.Down, Pad.Left => Key.Left, Pad.Right => Key.Right, Pad.A => Key.Enter, _ => null };
         if (key is not { } k) return;
-        var target = FocusManager?.GetFocusedElement() as Interactive ?? _on;
+        var target = Focused as Interactive ?? _on;
         target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = k, Source = target });
         target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = k, Source = target });
     }
@@ -104,12 +106,12 @@ public sealed class PadKeys
     internal void Scroll(double by)
     {
         static bool Moves(ScrollViewer s) => s.IsEffectivelyVisible && s.Extent.Height > s.Viewport.Height + 1;
-        var place = (FocusManager?.GetFocusedElement() as Visual)?.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault(Moves)
+        var place = (Focused as Visual)?.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault(Moves)
             ?? _on.GetVisualDescendants().OfType<ScrollViewer>().Where(Moves).MaxBy(s => s.Bounds.Width * s.Bounds.Height);
         if (place is not null) place.Offset += new Vector(0, by);
     }
 
-    private bool Writing => FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false };
+    private bool Writing => Focused is TextBox { IsReadOnly: false };
 
     private void Shortcuts(object? sender, KeyEventArgs e)
     {
@@ -121,8 +123,8 @@ public sealed class PadKeys
         else if (!writing && e.Key is Key.Y) { _place.Talk(); e.Handled = true; }
         else if (!writing && e.Key is Key.X) { _place.Play(); e.Handled = true; }
         // The rest of a page that does not fit goes before the buttons that are always there below it, though they are nearer.
-        else if (e.Key is Key.Up or Key.Down && FocusManager?.GetFocusedElement() is Button at && at.FindAncestorOfType<ScrollViewer>() is { } page
-            && FocusManager.FindNextElement(e.Key == Key.Up ? NavigationDirection.Up : NavigationDirection.Down, new() { SearchRoot = page, IgnoreOcclusivity = true }) is { } next && next != at)
+        else if (e.Key is Key.Up or Key.Down && Focused is Button at && at.FindAncestorOfType<ScrollViewer>() is { } page
+            && FocusManager!.FindNextElement(e.Key == Key.Up ? NavigationDirection.Up : NavigationDirection.Down, new() { SearchRoot = page, IgnoreOcclusivity = true }) is { } next && next != at)
             e.Handled = next.Focus(NavigationMethod.Directional);
     }
 
@@ -135,13 +137,13 @@ public sealed class PadKeys
     public void StartOver()
     {
         LastFocus = null;
-        FocusManager?.Focus(null);
+        if (Focused is not null) FocusManager?.Focus(null);
         Dispatcher.UIThread.Post(KeepFocus, DispatcherPriority.Background); // even if nothing has moved
     }
 
     internal void KeepFocus()
     {
-        if (FocusManager?.GetFocusedElement() is InputElement { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } and not TopLevel and var here)
+        if (Focused is InputElement { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } and not TopLevel and var here)
         {
             (LastFocus, _page) = (Center(here), Page(here)); // it may have moved
             return;

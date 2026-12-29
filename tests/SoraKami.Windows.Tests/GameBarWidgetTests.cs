@@ -111,7 +111,6 @@ public sealed class GameBarWidgetTests
     {
         if (Environment.GetEnvironmentVariable("SORAKAMI_WIDGET") is not { Length: > 0 }) return;
         var said = new System.Collections.Concurrent.ConcurrentQueue<PanelAct>();
-        var told = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", GameBarWidget.Family, "LocalState", "panel.txt");
         using var pipe = new PanelPipe();
         pipe.Said += said.Enqueue;
         pipe.Start();
@@ -125,7 +124,7 @@ public sealed class GameBarWidgetTests
         async Task<PanelAct> Until(PanelSays what)
         {
             for (int i = 0; i < 600; i++, await Task.Delay(100)) if (said.LastOrDefault(a => a.What == what && (what != PanelSays.Size || a.A > 0)) is { What: not 0 } act) return act;
-            throw new TimeoutException($"No {what}. It has said: {string.Join(", ", said)}. Open: {System.Diagnostics.Process.GetProcessesByName("SoraKami.Widget").Length}. It says: {(File.Exists(told) ? File.ReadAllText(told) : "nothing")}");
+            throw new TimeoutException($"No {what}. It has said: {string.Join(", ", said)}. Open: {System.Diagnostics.Process.GetProcessesByName("SoraKami.Widget").Length}");
         }
     }
 }

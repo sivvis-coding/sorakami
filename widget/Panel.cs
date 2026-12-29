@@ -133,12 +133,9 @@ internal sealed partial class Panel : UserControl
             _pipe = null;
             if (_closed) return;
             Changed?.Invoke(false, why);
-            Log(why);
             await Task.Delay(1000);
         }
     }
-
-    private static void Log(string why) { try { File.WriteAllText(Path.Combine(global::Windows.Storage.ApplicationData.Current.LocalFolder.Path, "panel.txt"), why); } catch (Exception) { } }
 
     /// <returns>What there is to tell when there are no more.</returns>
     private async Task<string> Pictures(NamedPipeClientStream pipe)

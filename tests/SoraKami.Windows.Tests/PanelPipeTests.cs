@@ -84,13 +84,14 @@ public sealed class PanelPipeTests : IDisposable
         using var client = await Come(Hello, new(PanelSays.Shown));
         await Heard(PanelSays.Shown);
         var picture = Enumerable.Range(0, 30 * 20 * 4).Select(i => (byte)(i * 7)).ToArray();
-        await _pipe.Show(30, 20, picture);
+        var sent = _pipe.Show(30, 20, picture); // in Windows it ends when somebody has read it
         var head = new byte[PanelPicture.Length];
         await client.ReadExactlyAsync(head);
         var it = PanelPicture.Read(head)!.Value;
         Assert.Equal((30, 20), (it.Width, it.Height));
         var packed = new byte[it.Packed];
         await client.ReadExactlyAsync(packed);
+        await sent;
         var got = new byte[it.Bytes];
         using var inflate = new DeflateStream(new MemoryStream(packed), CompressionMode.Decompress);
         inflate.ReadExactly(got);
