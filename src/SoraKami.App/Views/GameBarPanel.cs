@@ -34,7 +34,7 @@ public sealed class GameBarPanel : IPadPlace
     private RenderTargetBitmap? _picture;
     private byte[] _last = [], _now = [];
     private readonly LayoutTransformControl _size = new();
-    private WidgetView? _view;
+    private BarView? _view;
     private bool _sent; // and the widget has yet to say that it has it
     private TimeSpan? _left;
 
@@ -170,6 +170,7 @@ public sealed class GameBarPanel : IPadPlace
     }
 
     bool IPadPlace.ChangeTab(int by) => Model.MoveTab(by);
-    bool IPadPlace.Back() { if (!Model.Back()) GoAway(); return true; }
+    bool IPadPlace.Back() { if (!Model.Back()) Model.GoBackCommand.Execute(null); return true; }
+    void IPadPlace.Play() { if (!Model.Hearing) Model.OpenAppCommand.Execute(null); }
     void IPadPlace.Talk() => Model.NoteCommand.Execute(null);
 }

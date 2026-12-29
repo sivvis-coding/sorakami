@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:SoraKami.App.Models" xmlns:v="using:SoraKami.App.Views" x:Class="SoraKami.App.Views.BarView" x:DataType="m:WidgetModel">
+  <!-- The panel inside Game Bar, where there is little room: what is changed while playing is all in sight, and for the rest there is SoraKami. -->
+  <Panel>
+    <v:ListenView DataContext="{Binding Voice}" IsVisible="{Binding $parent[v:BarView].((m:WidgetModel)DataContext).Hearing}" />
+    <Grid RowDefinitions="*,Auto,Auto" IsVisible="{Binding !Hearing}">
+      <ScrollViewer IsVisible="{Binding OnHome}">
+        <StackPanel Margin="16,12" Spacing="10">
+          <TextBlock Classes="title" Text="Ningún juego abierto" IsVisible="{Binding !HasGame}" />
+          <Panel IsVisible="{Binding HasGame}"><StackPanel Spacing="10" DataContext="{Binding Game.Performance}" x:DataType="m:PerformanceModel">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="96">
+              <Panel Width="96" Height="96">
+                <v:Dial Value="{Binding Average}" Target="{Binding Wanted}" Mood="{Binding Mood}" />
+                <TextBlock Text="{Binding Fps}" FontSize="25" FontWeight="SemiBold" Margin="0,0,0,12" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsVisible="{Binding HasNumbers}" AutomationProperties.Name="{Binding FpsText}" />
+              </Panel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="title" LineHeight="24" MaxLines="1" TextTrimming="CharacterEllipsis" Text="{Binding Headline}" />
+                <TextBlock FontSize="16" LineHeight="21" MaxLines="3" TextTrimming="WordEllipsis" Text="{Binding ModeText}" />
+              </StackPanel>
+            </Grid>
+            <Button Content="Volver a poner el límite" Classes="main fill" IsVisible="{Binding CanPutBack}" Command="{Binding PutBackCommand}" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+              <Button Classes="fill" Content="Rendimiento" Classes.chosen="{Binding IsPerformance}" Command="{Binding PlayCommand}" CommandParameter="Performance" />
+              <Button Grid.Column="1" Classes="fill" Content="Calidad" Classes.chosen="{Binding IsQuality}" Command="{Binding PlayCommand}" CommandParameter="Quality" />
+            </Grid>
+            <v:PacePanel />
+            <Button Classes="fill" Content="Reiniciar el juego" Command="{Binding AskRestartCommand}" IsVisible="{Binding OffersRestart}" />
+            <v:RestartPanel IsVisible="{Binding AsksRestart}" />
+          </StackPanel></Panel>
+          <UniformGrid Rows="1" ColumnSpacing="10">
+            <Button Classes="fill tight" Content="Trofeos" Command="{Binding PickCommand}" CommandParameter="1" IsVisible="{Binding HasGame}" />
+            <Button Classes="fill tight" Content="Voz" Command="{Binding PickCommand}" CommandParameter="2" />
+            <Button Classes="fill tight" Classes.chosen="{Binding Counts}" Content="{Binding CounterText}" Command="{Binding ToggleCounterCommand}" AutomationProperties.Name="{Binding CounterText, StringFormat='{}{0}, los FPS sobre el juego'}" />
+          </UniformGrid>
+          <Button Classes="main fill x" Content="Abrir SoraKami" Command="{Binding OpenAppCommand}" />
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer IsVisible="{Binding OnTrophies}"><v:TrophyPanel Margin="16,12" /></ScrollViewer>
+      <v:AssistantView DataContext="{Binding Assistant}" IsVisible="{Binding $parent[v:BarView].((m:WidgetModel)DataContext).OnAssistant}" />
+      <TextBlock Grid.Row="1" Classes="strong" Margin="16,0,16,10" Text="{Binding Toast}" IsVisible="{Binding Toast, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <!-- Only B, or a finger: the gamepad starts on what the page is for. -->
+      <Button Grid.Row="2" Classes="fill b" Focusable="False" Margin="16,0,16,12" Content="Volver" Command="{Binding GoBackCommand}" IsVisible="{Binding !OnHome}" />
+    </Grid>
+  </Panel>
+</UserControl>

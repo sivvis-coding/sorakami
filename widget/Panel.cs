@@ -43,7 +43,6 @@ internal sealed partial class Panel : UserControl
         _place.Tapped += (_, e) => { Focus(FocusState.Programmatic); var at = e.GetPosition(_place); Say(PanelSays.Tap, at.X * Scale_, at.Y * Scale_); };
         _place.ManipulationDelta += (_, e) => Drag(-e.Delta.Translation.Y);
         _place.PointerWheelChanged += (_, e) => Say(PanelSays.Scroll, -e.GetCurrentPoint(_place).Properties.MouseWheelDelta / 2.0);
-        AddHandler(KeyDownEvent, new KeyEventHandler(Pressed), handledEventsToo: true);
         _beat.Tick += (_, _) => Beat();
         Loaded += (_, _) => { Focus(FocusState.Programmatic); _beat.Start(); };
         _ = Connect();
@@ -73,7 +72,8 @@ internal sealed partial class Panel : UserControl
         _drag -= Math.Truncate(_drag);
     }
 
-    private void Pressed(object sender, KeyRoutedEventArgs e)
+    /// <summary>A button that has got to the widget, wherever the focus was.</summary>
+    public void Press(KeyRoutedEventArgs e)
     {
         // The bumpers are for going from one widget to another, so the triggers change the tab.
         PanelPad? pad = e.OriginalKey switch

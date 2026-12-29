@@ -36,6 +36,9 @@ public partial class PacePanel : UserControl { public PacePanel() => InitializeC
 public partial class LimitsPanel : UserControl { public LimitsPanel() => InitializeComponent(); }
 
 public partial class WidgetView : UserControl { public WidgetView() => InitializeComponent(); }
+public partial class BarView : UserControl { public BarView() => InitializeComponent(); }
+public partial class TrophyPanel : UserControl { public TrophyPanel() => InitializeComponent(); }
+public partial class RestartPanel : UserControl { public RestartPanel() => InitializeComponent(); }
 
 public partial class FpsPanel : UserControl
 {
@@ -134,6 +137,7 @@ public partial class ListenView : UserControl
     {
         InitializeComponent();
         // Each question starts on what most players will answer.
+        SizeChanged += (_, e) => Face.Width = Face.Height = Math.Clamp(e.NewSize.Height * .3, 84, 210); // inside Game Bar there is little room
         FirstButton.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && FirstButton.IsEffectivelyVisible) FirstButton.Focus(NavigationMethod.Directional); };
     }
 }
