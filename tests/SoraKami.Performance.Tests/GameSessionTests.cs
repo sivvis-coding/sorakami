@@ -941,6 +941,50 @@ public class GameSessionTests : InFolder
         Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
     }
 
+    /// <summary>What is sent as they pick is not what is sent when they come back, where the profile does it again.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Picking_another_limit_does_not_leave_the_way_open_to_a_program(bool elsewhere)
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var plan = new GamePlan(60, Driver: new(Afmf: new(false, 0)));
+        var s = Session(plan);
+        Play(s, 60, 16);
+        void Back() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        if (elsewhere) { s.Away(); s.Away(); }
+        Back();
+        s.SetPlan(plan.At(40));
+        Back(); // as the game comes back to the front
+        Assert.Equal(new(), s.Theirs(_amd.Now));
+        s.Here();
+        Play(s, 40, 31);
+        Assert.False(_amd.Now.Afmf!.Value.On);
+    }
+
+    /// <summary>Another option of the plan changes at the same time, by whoever.</summary>
+    [Fact]
+    public void What_is_sent_over_is_told_although_the_plan_is_another()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var s = Session(new(60, Driver: new(Afmf: new(false, 0), Ris: new(true, 50))));
+        Play(s, 60, 16);
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Ris = new(true, 80) };
+        s.SetPlan(new(40, Driver: new(Afmf: new(false, 0))));
+        Assert.False(_amd.Now.Afmf!.Value.On);
+        Assert.StartsWith("Otro programa ha cambiado los ajustes de AMD", s.State.Message);
+    }
+
+    [Fact]
+    public void On_another_screen_what_a_profile_has_changed_with_its_limit_goes_back_too()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = None };
+        var s = Session(new(60, Driver: new(Afmf: new(false, 0)))); // and nobody measures
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, 90) };
+        s.OnScreen(60);
+        Assert.Equal((false, new Setting(true, 90), false), (_amd.Now.Afmf!.Value.On, _amd.Now.Cap!.Value, s.Limits));
+        Assert.StartsWith("Otro programa ha cambiado el límite de FPS", s.State.Message);
+        Assert.EndsWith("Lo demás de AMD lo he puesto otra vez como lo tienes aquí.", s.State.Message);
+    }
+
     [Fact]
     public void With_the_limit_a_profile_changes_the_options_go_back_all_the_same()
     {
@@ -949,7 +993,10 @@ public class GameSessionTests : InFolder
         var s = Session(new(60, Driver: new(Afmf: new(false, 0))));
         Play(s, 60, 41); // the first moments are long gone
         _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, 90) };
+        string? told = null;
+        s.Changed += now => { if (!now.Ours) told ??= now.Message; };
         Play(s, 60, 6);
+        Assert.StartsWith("Otro programa ha cambiado el límite de FPS", told); // and not that all is as it was
         Assert.Equal((false, new Setting(true, 90), false), (_amd.Now.Afmf!.Value.On, _amd.Now.Cap!.Value, s.Limits));
         s.End();
         Assert.Equal(before.Afmf, _amd.Now.Afmf);

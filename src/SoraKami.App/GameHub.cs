@@ -438,7 +438,8 @@ public sealed class GameHub : IDisposable
     /// its limit. Any other goes on as it was, and the player may be playing with the panel beside it.</summary>
     public bool PanelOpen { get; set { field = value; if (value) Session?.Cover(); } }
 
-    /// <summary>With the panel there Windows does not show the game, as in Xbox mode, and after a few seconds it stops by itself.</summary>
+    /// <summary>With the panel there Windows does not show the game, as in Xbox mode, and after a few seconds it stops by itself. What is in front
+    /// is Windows, but the player has gone nowhere.</summary>
     public bool PanelHides { get; set; }
 
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
@@ -678,7 +679,7 @@ public sealed class GameHub : IDisposable
             else
             {
                 var (open, front) = Handheld.Look(running.ProcessId);
-                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && inFront && Session?.State.Screen == ScreenMode.Exclusive, away = panel || !inFront;
+                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && PanelHides || PanelOpen && inFront && Session?.State.Screen == ScreenMode.Exclusive, away = panel || !inFront;
                 // The first one to open may have been a launcher, or a game that is still there while another is played.
                 if (!inFront && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
                 else if (!open) Stop();

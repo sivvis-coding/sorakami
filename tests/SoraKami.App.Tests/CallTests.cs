@@ -251,8 +251,8 @@ public class CallTests
     }
 
     /// <summary>The panel was never in front, so Windows does not say that it no longer is.</summary>
-    [AvaloniaFact]
-    public void Nobody_is_listened_to_once_the_player_goes_to_another_window()
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void Nobody_is_listened_to_once_the_player_goes_to_another_window(bool hidden)
     {
         using var s = new Stage();
         s.StartGame("Full");
@@ -264,11 +264,41 @@ public class CallTests
         s.Until(() => s.Handheld.Voice.IsOpen);
         s.Panel.Look();
         Assert.True(s.Widget.Hearing);
+        if (!hidden) { s.Hidden = false; s.Panel.Look(); } // the game is back a moment before it is in front
         s.Front = 7;
         s.Panel.Look();
         Assert.False(s.Widget.Hearing);
         s.Until(() => !s.Handheld.Voice.IsOpen);
         Assert.Empty(s.Hub.Reports.Pending());
+    }
+
+    /// <summary>Looking at the panel is not going anywhere, although what is in front is Windows. A profile turns AFMF on each time that the game comes back.</summary>
+    [AvaloniaFact]
+    public void In_Xbox_mode_the_panel_does_not_make_a_choice_of_what_a_program_changes()
+    {
+        using var s = new Stage();
+        var amd = s.Handheld.Amd;
+        amd.State = amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Folder?.EndsWith("Full") == true), new(60, Driver: new(Afmf: new(false, 0))));
+        s.StartGame("Full");
+        void Play(double seconds) { foreach (var f in s.Handheld.Play(seconds)) s.Hub.Session!.Add(f); }
+        Play(16);
+        var shell = s.Handheld.Running[^1] with { Id = 4242, Path = @"C:\Windows\explorer.exe" };
+        for (int i = 0; i < 3; i++)
+        {
+            s.ShowWidget();
+            (s.Front, s.Hidden) = (Stage.Shell, true);
+            s.Handheld.Running.Add(shell);
+            s.Panel.Look();
+            for (int t = 0; t < 4; t++) s.Hub.Tick();
+            s.Panel.Leave();
+            (s.Front, s.Hidden) = (1, false);
+            s.Handheld.Running.Remove(shell);
+            amd.State = amd.State with { Afmf = new(true, 0) };
+            s.Hub.Tick();
+            Play(31);
+            Assert.False(amd.State.Afmf!.Value.On);
+        }
     }
 
     [AvaloniaTheory, InlineData(true, null), InlineData(false, 0)]

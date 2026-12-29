@@ -115,7 +115,7 @@ public sealed class GameSession
             bool same = !limit && plan.Target == _plan.Target && plan.Auto == _plan.Auto;
             if (!limit && plan == _plan) _again++; // it was not as the plan says, so neither is what was measured
             // Nobody has looked since the panel is open. What is sent now goes over what somebody has turned on meanwhile, so they are told.
-            var lost = back || plan.Driver != _plan.Driver ? new() : Lost();
+            var (lost, was) = (back ? new() : Lost().WhereSame(_plan, plan), _limiter);
             if (limit || !Insist()) NoticeOthers();
             bool theirs = _limiter == Limiter.Another, given = _given is { } old && old.Target == plan.Target;
             if (!same) _keeper = new(plan.Target, _refreshHz);
@@ -127,7 +127,8 @@ public sealed class GameSession
             _over = 0;
             _escapes &= same;
             Coming(); // the panel is in front, or the game has just been opened
-            if (Again(lost) != new DriverState()) _message = SentAgain;
+            // They have yet to go back to the game, where a program may do it once more: this is not the time that it is sent for coming.
+            if (lost != new DriverState()) (_message, _doubted, _elsewhere) = (SentAgain(was), _doubted || _elsewhere, false);
             _back |= back;
             Apply(plan.Driver ?? new(), _back, asked: limit);
             try { _scaled = _driver?.Read().Rsr?.On ?? _scaled; }
@@ -157,11 +158,14 @@ public sealed class GameSession
         lock (_lock)
         {
             if (_ended || refreshHz == _refreshHz) return;
-            var lost = Lost(); // before the limit is let go, and what is written down of the rest with it
+            var (lost, was) = (Lost(), _limiter); // before the limit is let go, and what is written down of the rest with it
             NoticeOthers(); // without permission to measure nobody else looks
             (_refreshHz, _keeper) = (refreshHz, new(_plan.Target, refreshHz));
-            if (_plan.Target is not null && _limiter == Limiter.Us) Apply(Again(lost));
+            bool again = lost != new DriverState();
+            if (again) _message = SentAgain(was);
+            if (again || _plan.Target is not null && _limiter == Limiter.Us) Apply(Again(lost));
             Save(again: true);
+            if (again) Tell(FrameStats.Empty); // what was measured was with other options
         }
     }
 
@@ -491,14 +495,17 @@ public sealed class GameSession
         bool opening = _opening > 0;
         if (opening) _opening--;
         _unseen = 0;
-        var lost = Lost(opening);
+        var (lost, was) = (Lost(opening), _limiter);
         if (lost == new DriverState()) return false;
         if (!Insist()) NoticeOthers(); // the limit goes with them, and must not go over the one of somebody else
-        _message = SentAgain;
+        _message = SentAgain(was);
         Apply(Again(lost));
         return true;
     }
-    private const string SentAgain = "Otro programa ha cambiado los ajustes de AMD. Los he puesto otra vez como los tienes aquí. Si has sido tú, hazlo desde AMD Software: a la segunda vez los dejo así.";
+    /// <param name="was">If the limit has gone with them, that is what there is to tell first: it does not come back.</param>
+    private string SentAgain(Limiter was) => was != Limiter.Another && _limiter == Limiter.Another ? $"{NotOurs} Lo demás de AMD lo he puesto otra vez como lo tienes aquí."
+        : "Otro programa ha cambiado los ajustes de AMD. Los he puesto otra vez como los tienes aquí. Si has sido tú, hazlo desde AMD Software: a la segunda vez los dejo así.";
+    private string NotOurs => "Otro programa ha cambiado el límite de FPS, quizá AMD Software o Armoury Crate. Dejo de ajustarlo. " + (_plan.Target is null ? "Si lo quieres de vuelta, elige los FPS otra vez." : "Si lo quieres de vuelta, pulsa «Volver a ponerlo» en la pestaña de los FPS.");
     private const int WindowsToOpen = 2, WindowsToSee = PerMinute / 2; // reading them all takes a while
     private int _opening; // windows left in which the game has just been opened
     private int _unseen;
@@ -581,7 +588,7 @@ public sealed class GameSession
         var why = _limiter switch
         {
             Limiter.Another when _plan is { Target: null, Free: false } => Theirs() is null ? "" : "Ya tenías puesto un límite de FPS fuera de SoraKami y lo respeto. Si quieres otro, o ninguno, elígelo aquí.",
-            Limiter.Another => "Otro programa ha cambiado el límite de FPS, quizá AMD Software o Armoury Crate. Dejo de ajustarlo. " + (_plan.Target is null ? "Si lo quieres de vuelta, elige los FPS otra vez." : "Si lo quieres de vuelta, pulsa «Volver a ponerlo» en la pestaña de los FPS."),
+            Limiter.Another => NotOurs,
             Limiter.Nobody => _failed!,
             _ => "",
         };
