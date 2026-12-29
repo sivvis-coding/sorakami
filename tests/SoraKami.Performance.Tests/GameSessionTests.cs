@@ -960,6 +960,40 @@ public class GameSessionTests : InFolder
         }
     }
 
+    [Fact]
+    public void Plugging_the_charger_in_somewhere_else_does_not_forget_what_they_have_chosen_there()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var plan = new GamePlan(60, Driver: new(Afmf: new(false, 0)));
+        var s = Session(plan);
+        Play(s, 60, 16);
+        void Away() { for (int i = 0; i < 3; i++) s.Away(); }
+        Away();
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        s.Turn(plan, null);
+        Assert.False(_amd.Now.Afmf!.Value.On);
+        Away();
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) }; // the second time
+        s.Here();
+        Play(s, 60, 31);
+        Assert.True(_amd.Now.Afmf!.Value.On);
+    }
+
+    [Fact]
+    public void Who_never_asked_for_a_limit_is_not_told_that_it_is_gone()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(false, 60) };
+        var s = Session(new(Driver: new(Afmf: new(false, 0))));
+        Play(s, 60, 41);
+        _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, 60) };
+        string told = "";
+        s.Changed += now => told += now.Message;
+        Play(s, 60, 6);
+        Assert.False(_amd.Now.Afmf!.Value.On);
+        Assert.Contains("Otro programa ha cambiado los ajustes de AMD", told);
+        Assert.DoesNotContain("Dejo de ajustarlo", told);
+    }
+
     /// <summary>What is sent as they pick is not what is sent when they come back, where the profile does it again.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public void Picking_another_limit_does_not_leave_the_way_open_to_a_program(bool elsewhere)

@@ -307,6 +307,29 @@ public class CallTests
         }
     }
 
+    /// <summary>A program has turned it on once more while they were playing, and they pick before anybody has looked again.</summary>
+    [AvaloniaFact]
+    public void Picking_the_FPS_as_the_panel_comes_does_not_keep_what_a_program_has_changed()
+    {
+        using var s = new Stage();
+        var (amd, game) = (s.Handheld.Amd, s.Hub.Games.First(g => g.Folder?.EndsWith("Full") == true));
+        amd.State = amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(game, new(60, Driver: new(Afmf: new(false, 0))));
+        s.StartGame("Full");
+        for (int i = 0; i < 2; i++)
+        {
+            foreach (var f in s.Handheld.Play(61)) s.Hub.Session!.Add(f);
+            amd.State = amd.State with { Afmf = new(true, 0) };
+        }
+        foreach (var f in s.Handheld.Play(61)) s.Hub.Session!.Add(f);
+        Assert.True(amd.State.Afmf!.Value.On); // it is sent once for each time that they come
+        s.ShowWidget();
+        s.Widget.Game!.Performance.PickCommand.Execute("40");
+        s.Settle();
+        var kept = s.Hub.Saved(game.Profile.Id).Plan;
+        Assert.Equal((40, false, false), (kept.Target, kept.Driver?.Afmf?.On, amd.State.Afmf!.Value.On));
+    }
+
     [AvaloniaTheory, InlineData(true, null), InlineData(false, 0)]
     public void If_the_gamepad_cannot_get_to_the_panel_it_says_what_to_do(bool hidden, int? overheard)
     {
