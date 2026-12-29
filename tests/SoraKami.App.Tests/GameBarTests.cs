@@ -167,9 +167,13 @@ public sealed class GameBarTests
         b.S.Hub.Session!.Here();
         foreach (var f in b.S.Handheld.Play(20)) b.S.Hub.Session.Add(f);
         b.S.Settle(); b.Look();
-        Assert.Equal(("Este juego no hace caso al límite", fps.Detail), (fps.Headline, fps.Short));
+        Assert.Equal(("Este juego no hace caso al límite", $"{fps.Detail} {fps.ModeText}"), (fps.Headline, fps.Short)); // what is wrong does not take the place of what to press
         b.Touch(b.Button("Ver más"));
-        Assert.Equal(fps.Detail, b.Model.Toast);
+        Assert.Equal(fps.Short, b.Model.Toast);
+        b.Say(PanelSays.Hidden);
+        b.Say(PanelSays.Shown);
+        b.Button("Ver más");
+        Assert.Equal("Rendimiento", b.Focused); // nobody comes to press that one
     }
 
     /// <summary>It comes by itself, and somebody may be about to touch what is below.</summary>

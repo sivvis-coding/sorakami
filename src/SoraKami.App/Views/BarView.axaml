@@ -18,7 +18,7 @@
                 <TextBlock Classes="title" LineHeight="24" MaxLines="1" TextTrimming="CharacterEllipsis" Text="{Binding Headline}" />
                 <Grid x:Name="SaysPlace" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding !CanPutBack}">
                   <TextBlock x:Name="SaysText" FontSize="16" LineHeight="21" MaxLines="3" TextTrimming="WordEllipsis" Text="{Binding Short}" />
-                  <Button x:Name="WholeButton" Grid.Column="1" Classes="tight" Content="Ver más" VerticalAlignment="Center" Command="{Binding SeeCommand}" CommandParameter="{Binding Short}" IsVisible="False" />
+                  <Button x:Name="WholeButton" Grid.Column="1" Classes="tight aside" Content="Ver más" VerticalAlignment="Center" Command="{Binding SeeCommand}" CommandParameter="{Binding Short}" IsVisible="False" />
                 </Grid>
                 <Button Content="Volver a ponerlo" Classes="main fill" Margin="0,8,0,0" IsVisible="{Binding CanPutBack}" Command="{Binding PutBackCommand}" />
               </StackPanel>

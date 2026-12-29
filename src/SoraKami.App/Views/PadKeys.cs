@@ -161,7 +161,7 @@ public sealed class PadKeys
 
     private static ScrollViewer? Page(Visual v) => v.GetVisualAncestors().OfType<ScrollViewer>().LastOrDefault();
     private Point Center(Visual v) => v.TranslatePoint(new(v.Bounds.Width / 2, v.Bounds.Height / 2), _on) ?? default;
-    // The tabs are at the top of everything, but nobody comes to press them.
-    private double Top(Control c) => c.GetVisualAncestors().OfType<Control>().Any(a => a.Classes.Contains("tabs")) ? double.MaxValue : Math.Round(Center(c).Y / 20);
+    // The tabs are at the top of everything, but nobody comes to press them. Nor what is only there to read more.
+    private double Top(Control c) => c.Classes.Contains("aside") || c.GetVisualAncestors().OfType<Control>().Any(a => a.Classes.Contains("tabs")) ? double.MaxValue : Math.Round(Center(c).Y / 20);
     private static double Distance(Point a, Point b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y);
 }

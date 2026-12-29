@@ -6,6 +6,7 @@ using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 using WinRT;
 
 namespace SoraKami.Widget;
@@ -45,7 +46,7 @@ internal sealed partial class App : Application
         }
     }
 
-    private const string Lost = "Toca el panel para usar el mando aquí.";
+    private const string Lost = "Toca aquí para usar el mando.";
     private static readonly Size Fits = new(480, 400); // as in Package.appxmanifest
     private const string Off = "SoraKami no está encendido. Enciéndelo aquí, y el panel sale solo.";
     private const string NotThere = "No he podido encenderlo. Abre SoraKami en el escritorio, entra en «Ajustes» y pon «Abrirme desde Game Bar: sí».";
@@ -62,10 +63,16 @@ internal sealed partial class App : Application
         var claude = new Button { Content = "Claude (botón Vista)", FontSize = 15, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(10, 0, 10, 8), IsTabStop = false };
         var turnOn = new Button { Content = "Encender SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
         var without = new StackPanel { Padding = new(20), Spacing = 16, Children = { told, turnOn } };
-        var note = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = Lost };
+        // Over the panel, so that it does not move, and so that touching it presses nothing of what is under it.
+        var note = new Border
+        {
+            Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 27, 31, 36)), Padding = new(12), VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed,
+            Child = new TextBlock { FontSize = 18, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(global::Windows.UI.Colors.White), Text = Lost },
+        };
         var failed = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = NoClaude };
-        // Without the focus on the panel no button gets to it, and there is nothing else here to go to. Whatever takes it, it comes back.
-        void Hold() { if (there && panel.FocusState == FocusState.Unfocused) panel.Focus(FocusState.Programmatic); }
+        // There is one place to be: the panel, or the button that turns it on. Without the focus there no button gets to it, so whatever takes it, it comes back.
+        void Hold() { Control on = there ? panel : turnOn; if (on.FocusState == FocusState.Unfocused) on.Focus(FocusState.Programmatic); }
+        note.Tapped += (_, _) => { active = true; note.Visibility = Visibility.Collapsed; Hold(); };
         var mind = new DispatcherTimer { Interval = TimeSpan.FromSeconds(.5) };
         mind.Tick += (_, _) => { Hold(); note.Visibility = there && !active ? Visibility.Visible : Visibility.Collapsed; };
 
@@ -94,10 +101,10 @@ internal sealed partial class App : Application
             there = now;
             panel.Opacity = now ? 1 : 0;
             without.Visibility = now ? Visibility.Collapsed : Visibility.Visible;
-            if (now) { Hold(); return; } // the button that had it has just gone
+            Hold(); // what had it has just gone
+            if (now) return;
             if (why.Length > 0) told.Text = why;
             else if (before || !asked && told.Text.StartsWith("Buscando")) told.Text = Off;
-            if (before) turnOn.Focus(FocusState.Programmatic);
         };
         if (_widget is { } bar)
         {
@@ -112,11 +119,10 @@ internal sealed partial class App : Application
         };
 
         panel.Opacity = 0;
-        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
-        Grid.SetRow(note, 1);
-        Grid.SetRow(failed, 2);
-        Grid.SetRow(claude, 3);
-        foreach (var part in new UIElement[] { panel, without, note, failed, claude }) all.Children.Add(part);
+        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+        Grid.SetRow(failed, 1);
+        Grid.SetRow(claude, 2);
+        foreach (var part in new UIElement[] { panel, note, without, failed, claude }) all.Children.Add(part);
         // Whatever has the focus, and also when there is no panel: in Xbox mode there is no other way to Claude.
         // Before anybody else, or Windows moves the focus with the directions.
         all.PreviewKeyDown += (_, e) =>
@@ -131,7 +137,6 @@ internal sealed partial class App : Application
         Window.Current.Activate();
         mind.Start();
         if (_widget is not { } sized) return;
-        turnOn.Loaded += (_, _) => { if (!there) turnOn.Focus(FocusState.Programmatic); };
         // Game Bar remembers the size of the version before. Only once: the player may want another.
         panel.Loaded += async (_, _) =>
         {

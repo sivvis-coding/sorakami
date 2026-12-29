@@ -14,7 +14,7 @@ using SoraKami.Windows;
 namespace SoraKami.App.Views;
 
 /// <summary>
-/// The same panel, inside Game Bar: in Xbox mode a window of ours hides the game, and what is in there does not. Here it is painted where
+/// The panel inside Game Bar, on one page: in Xbox mode a window of ours hides the game, and what is in there does not. Here it is painted where
 /// nobody sees it, the widget shows the pictures, and what is pressed there arrives through <see cref="Say"/>.
 /// </summary>
 public sealed class GameBarPanel : IPadPlace

@@ -57,8 +57,8 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
 
     [ObservableProperty] public partial string Headline { get; private set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Short))] public partial string Detail { get; private set; } = "";
-    /// <summary>Where only one text fits: what is wrong, if there is something, or how the mode goes.</summary>
-    public string Short => _amiss ? Detail : ModeText;
+    /// <summary>Where only one text fits: how the mode goes, and before that what is wrong, if there is something.</summary>
+    public string Short => _amiss ? $"{Detail} {ModeText}" : ModeText;
     private bool _amiss;
     /// <summary>The number on the display, and whether there is one to show.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FpsText))] public partial string Fps { get; private set; } = "";

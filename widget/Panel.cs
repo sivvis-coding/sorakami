@@ -44,7 +44,7 @@ internal sealed partial class Panel : UserControl
         _place.ManipulationDelta += (_, e) => Drag(-e.Delta.Translation.Y);
         _place.PointerWheelChanged += (_, e) => Say(PanelSays.Scroll, -e.GetCurrentPoint(_place).Properties.MouseWheelDelta / 2.0);
         _beat.Tick += (_, _) => Beat();
-        Loaded += (_, _) => { Focus(FocusState.Programmatic); _beat.Start(); };
+        Loaded += (_, _) => _beat.Start();
         _ = Connect();
     }
 
@@ -159,7 +159,7 @@ internal sealed partial class Panel : UserControl
             if (_picture is null || _picture.PixelWidth != it.Width || _picture.PixelHeight != it.Height) _image.Source = _picture = new(it.Width, it.Height);
             using (var to = _picture.PixelBuffer.AsStream()) to.Write(picture);
             _picture.Invalidate();
-            if (first) { Changed?.Invoke(true, ""); Focus(FocusState.Programmatic); }
+            if (first) Changed?.Invoke(true, "");
             Say(PanelSays.Got);
         }
     }
