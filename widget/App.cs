@@ -44,6 +44,7 @@ internal sealed partial class App : Application
         }
     }
 
+    private const string Help = "Gatillos: cambiar de pestaña. B: volver al juego.";
     private const string Off = "SoraKami no está encendido. Enciéndelo aquí, y el panel sale solo.";
     private const string NotThere = "No he podido encenderlo. Abre SoraKami en el escritorio, entra en «Ajustes» y pon «Abrirme desde Game Bar: sí».";
     private const string Old = "SoraKami no contesta. Si ya está abierto, actualízalo desde su biblioteca. Y en «Ajustes» tiene que poner «Abrirme desde Game Bar: sí».";
@@ -59,7 +60,11 @@ internal sealed partial class App : Application
         var claude = new Button { Content = "Abrir Claude (botón Vista)", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(12, 8, 12, 8), IsTabStop = false };
         var turnOn = new Button { Content = "Encender SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
         var without = new StackPanel { Padding = new(20), Spacing = 16, Children = { told, turnOn } };
-        var note = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = "Gatillos: cambiar de pestaña. B: volver al juego." };
+        var note = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = Help };
+        // Until it has been tried on the handheld: what gets here, to know why something does not answer.
+        var trial = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new(12, 2, 12, 0) };
+        void Tell(string key) => trial.Text = $"Prueba: última pulsación {key}, {frame.ActualWidth:0} × {frame.ActualHeight:0}, {(_widget is not { } w ? "sin Game Bar" : w.CompactModeEnabled ? "modo compacto" : "modo normal")}";
+        frame.SizeChanged += (_, _) => Tell("ninguna");
 
         async Task<bool> Open(string link)
         {
@@ -105,13 +110,15 @@ internal sealed partial class App : Application
         };
 
         panel.Opacity = 0;
-        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
         Grid.SetRow(note, 1);
-        Grid.SetRow(claude, 2);
-        foreach (var part in new UIElement[] { panel, without, note, claude }) all.Children.Add(part);
+        Grid.SetRow(trial, 2);
+        Grid.SetRow(claude, 3);
+        foreach (var part in new UIElement[] { panel, without, note, trial, claude }) all.Children.Add(part);
         // Whatever has the focus, and also when there is no panel: in Xbox mode there is no other way to Claude.
         all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         {
+            Tell($"{e.OriginalKey}");
             if (e.OriginalKey != VirtualKey.GamepadView) return;
             e.Handled = true;
             if (!e.KeyStatus.WasKeyDown) OpenClaude();

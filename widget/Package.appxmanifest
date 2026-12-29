@@ -32,7 +32,7 @@
                 <FavoriteAfterInstall>true</FavoriteAfterInstall>
                 <Window>
                   <Size>
-                    <Height>720</Height>
+                    <Height>560</Height>
                     <Width>480</Width>
                     <MinHeight>300</MinHeight>
                     <MinWidth>300</MinWidth>

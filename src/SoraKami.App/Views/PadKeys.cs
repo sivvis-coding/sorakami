@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -31,7 +32,9 @@ public sealed class PadKeys
     private readonly IPadPlace _place;
     private IFocusManager? FocusManager => _on.FocusManager;
     /// <summary>There is one for the whole program, and it may be in another place: then it is as if there were none.</summary>
-    private IInputElement? Focused => FocusManager?.GetFocusedElement() is Visual v && TopLevel.GetTopLevel(v) == _on ? (IInputElement)v : null;
+    private IInputElement? Focused => FocusManager?.GetFocusedElement() is Visual v && Mine(TopLevel.GetTopLevel(v)) ? (IInputElement)v : null;
+    // The menu of a text box is a place of its own, on top of this one.
+    private bool Mine(TopLevel? place) => place == _on || place is PopupRoot menu && menu.ParentTopLevel == _on;
     /// <summary>Null means "start at the top".</summary>
     internal Point? LastFocus { get; set; }
     private ScrollViewer? _page; // the one that was on, if it was on any

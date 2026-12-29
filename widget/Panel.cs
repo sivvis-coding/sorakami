@@ -75,26 +75,26 @@ internal sealed partial class Panel : UserControl
 
     private void Pressed(object sender, KeyRoutedEventArgs e)
     {
-        // The bumpers are for going from one widget to another, so the triggers change the tab. In the order of Pad.
-        int? pad = e.OriginalKey switch
+        // The bumpers are for going from one widget to another, so the triggers change the tab.
+        PanelPad? pad = e.OriginalKey switch
         {
-            VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp or VirtualKey.NavigationUp or VirtualKey.Up => 0,
-            VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown or VirtualKey.NavigationDown or VirtualKey.Down => 1,
-            VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft or VirtualKey.NavigationLeft or VirtualKey.Left => 2,
-            VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight or VirtualKey.NavigationRight or VirtualKey.Right => 3,
-            VirtualKey.GamepadA or VirtualKey.NavigationAccept or VirtualKey.Enter or VirtualKey.Space => 4,
-            VirtualKey.GamepadB or VirtualKey.NavigationCancel or VirtualKey.Escape => 5,
-            VirtualKey.GamepadX => 6,
-            VirtualKey.GamepadY => 7,
-            VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadLeftShoulder or VirtualKey.PageUp => 8,
-            VirtualKey.GamepadRightTrigger or VirtualKey.GamepadRightShoulder or VirtualKey.PageDown => 9,
+            VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp or VirtualKey.NavigationUp or VirtualKey.Up => PanelPad.Up,
+            VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown or VirtualKey.NavigationDown or VirtualKey.Down => PanelPad.Down,
+            VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft or VirtualKey.NavigationLeft or VirtualKey.Left => PanelPad.Left,
+            VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight or VirtualKey.NavigationRight or VirtualKey.Right => PanelPad.Right,
+            VirtualKey.GamepadA or VirtualKey.NavigationAccept or VirtualKey.Enter or VirtualKey.Space => PanelPad.A,
+            VirtualKey.GamepadB or VirtualKey.NavigationCancel or VirtualKey.Escape => PanelPad.B,
+            VirtualKey.GamepadX => PanelPad.X,
+            VirtualKey.GamepadY => PanelPad.Y,
+            VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadLeftShoulder or VirtualKey.PageUp => PanelPad.LB,
+            VirtualKey.GamepadRightTrigger or VirtualKey.GamepadRightShoulder or VirtualKey.PageDown => PanelPad.RB,
             _ => null,
         };
         bool again = e.KeyStatus.WasKeyDown;
         if (e.OriginalKey is VirtualKey.GamepadRightThumbstickUp) Say(PanelSays.Scroll, -60);
         else if (e.OriginalKey is VirtualKey.GamepadRightThumbstickDown) Say(PanelSays.Scroll, 60);
         else if (pad is not { } which || _pipe is null) return;
-        else if (!again || which < 4) Say(PanelSays.Press, which); // only the directions repeat
+        else if (!again || which <= PanelPad.Right) Say(PanelSays.Press, (short)which); // only the directions repeat
         e.Handled = true;
     }
 

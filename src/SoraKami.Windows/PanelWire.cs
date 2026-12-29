@@ -14,7 +14,7 @@ public enum PanelSays : byte
     Hidden,
     /// <summary>It is still seen, but the player is at another one.</summary>
     Away,
-    /// <summary>A button of the gamepad, by its place in <c>Pad</c>.</summary>
+    /// <summary>A button of the gamepad: one of <see cref="PanelPad"/>.</summary>
     Press,
     /// <summary>A finger or the mouse, in dots.</summary>
     Tap,
@@ -23,6 +23,9 @@ public enum PanelSays : byte
     /// <summary>The last picture is on the screen, so there can be another.</summary>
     Got,
 }
+
+/// <summary>The ones of <c>Pad</c> that mean something in the panel, with the same numbers. The widget is built without that one.</summary>
+public enum PanelPad : short { Up, Down, Left, Right, A, B, X, Y, LB, RB }
 
 /// <summary>
 /// What SoraKami and its widget say to each other. This file goes in both programs, which are not updated at the same time: if what is said

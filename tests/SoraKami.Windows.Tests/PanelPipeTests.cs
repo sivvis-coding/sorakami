@@ -133,6 +133,12 @@ public sealed class PanelPipeTests : IDisposable
     }
 
     [Fact]
+    public void The_buttons_are_the_same_in_both()
+    {
+        foreach (var button in Enum.GetValues<PanelPad>()) Assert.Equal($"{button}", $"{(Pad)(short)button}");
+    }
+
+    [Fact]
     public void Only_a_picture_that_can_be_is_read()
     {
         Assert.Equal(new(10, 20, 30), PanelPicture.Read(new PanelPicture(10, 20, 30).ToBytes()));
