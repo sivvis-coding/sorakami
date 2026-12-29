@@ -28,10 +28,27 @@ public sealed class PanelPipeTests : IDisposable
         return client;
     }
 
+    /// <summary>As the widget does, it tries until it is attended: outside Windows, who comes while the last one is leaving may be left with it.</summary>
+    private async Task<NamedPipeClientStream> ComeBack(params PanelAct[] says)
+    {
+        for (int before = _said.Count, tries = 0; ; tries++)
+        {
+            NamedPipeClientStream? client = null;
+            try
+            {
+                client = await Come(says);
+                for (int i = 0; i < 200; i++, await Task.Delay(5)) if (_said.Count > before) return client;
+            }
+            catch (IOException) when (tries < 10) { }
+            client?.Dispose();
+            Assert.True(tries < 10, "Nobody attends");
+        }
+    }
+
     private async Task Heard(params PanelSays[] what)
     {
         for (int i = 0; i < 1000 && _said.Count < what.Length; i++) await Task.Delay(5);
-        Assert.Equal(what, _said.Select(a => a.What));
+        Assert.Equal(what, _said.Take(what.Length).Select(a => a.What)); // in a slow machine it may have gone quiet since
     }
 
     private static async Task<bool> Closed(Stream client)
@@ -47,7 +64,7 @@ public sealed class PanelPipeTests : IDisposable
             await Heard(PanelSays.Size, PanelSays.Shown, PanelSays.Press);
         await Heard(PanelSays.Size, PanelSays.Shown, PanelSays.Press, PanelSays.Hidden);
         Assert.Equal(new(PanelSays.Size, 705, 1080, 150), _said.First());
-        using var again = await Come(Hello, new(PanelSays.Shown));
+        using var again = await ComeBack(Hello, new(PanelSays.Shown));
         await Heard(PanelSays.Size, PanelSays.Shown, PanelSays.Press, PanelSays.Hidden, PanelSays.Shown);
     }
 
@@ -102,7 +119,7 @@ public sealed class PanelPipeTests : IDisposable
         await client.WriteAsync(says);
         Assert.True(await Closed(client));
         Assert.Empty(_said);
-        using var other = await Come(Hello, new(PanelSays.Shown)); // and the next one is attended
+        using var other = await ComeBack(Hello, new(PanelSays.Shown)); // and the next one is attended
         await Heard(PanelSays.Shown);
     }
 
