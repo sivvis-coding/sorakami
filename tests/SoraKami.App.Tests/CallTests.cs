@@ -259,7 +259,7 @@ public class CallTests
         s.ShowWidget();
         (s.Front, s.Hidden) = (Stage.Shell, true);
         s.Panel.Look();
-        s.Handheld.Voice.Speed = 5;
+        s.Handheld.Voice.Speed = 1; // they go before they have said it
         s.Press(Pad.Y);
         s.Until(() => s.Handheld.Voice.IsOpen);
         s.Panel.Look();
