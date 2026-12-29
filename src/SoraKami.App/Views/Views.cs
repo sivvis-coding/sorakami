@@ -35,6 +35,8 @@ public partial class SettingsView : UserControl
 public partial class PacePanel : UserControl { public PacePanel() => InitializeComponent(); }
 public partial class LimitsPanel : UserControl { public LimitsPanel() => InitializeComponent(); }
 
+public partial class WidgetView : UserControl { public WidgetView() => InitializeComponent(); }
+
 public partial class FpsPanel : UserControl
 {
     public FpsPanel()

@@ -104,4 +104,27 @@ public sealed class GameBarWidgetTests
         Assert.True(await GameBarWidget.Install(package, hash));
         Assert.NotNull(GameBarWidget.Installed());
     }
+
+    /// <summary>There too. Windows lets nothing that comes in a package open what is outside, unless it has been given to it.</summary>
+    [Fact]
+    public async Task It_gets_the_panel_from_here()
+    {
+        if (Environment.GetEnvironmentVariable("SORAKAMI_WIDGET") is not { Length: > 0 }) return;
+        var said = new System.Collections.Concurrent.ConcurrentQueue<PanelAct>();
+        using var pipe = new PanelPipe();
+        pipe.Said += said.Enqueue;
+        pipe.Start();
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($@"shell:AppsFolder\{GameBarWidget.Family}!App") { UseShellExecute = true })?.Dispose(); // and it gets nothing of ours: it would hold the output after the test
+        var size = await Until(PanelSays.Size);
+        Assert.True(size is { A: > 100, B: > 100, C: >= 100 }, $"{size}");
+        await Until(PanelSays.Shown);
+        await pipe.Show(size.A, size.B, new byte[size.A * size.B * 4]);
+        await Until(PanelSays.Got);
+
+        async Task<PanelAct> Until(PanelSays what)
+        {
+            for (int i = 0; i < 600; i++, await Task.Delay(100)) if (said.LastOrDefault(a => a.What == what && (what != PanelSays.Size || a.A > 0)) is { What: not 0 } act) return act;
+            throw new TimeoutException($"No {what}. It has said: {string.Join(", ", said)}. Open: {System.Diagnostics.Process.GetProcessesByName("SoraKami.Widget").Length}");
+        }
+    }
 }

@@ -11,6 +11,9 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <!-- GameBarPanel gives its size to a root that nobody sees, and there is no other way. Look at it when Avalonia changes. -->
+    <AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);AVA3001</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />

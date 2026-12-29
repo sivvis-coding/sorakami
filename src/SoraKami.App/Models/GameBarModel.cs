@@ -47,7 +47,7 @@ public sealed partial class GameBarModel(GameHub hub, Action<Action> onScreen, F
                 return;
             }
             Tidy(file);
-            if (turnOn()) say("Hecho. Abre Game Bar con el botón Xbox, elige el widget de SoraKami y pulsa «Abrir SoraKami».");
+            if (turnOn()) say("Hecho. Abre Game Bar con el botón Xbox y elige el widget de SoraKami: el panel sale ahí mismo.");
         }
         catch (Exception e) when (Trouble.Expected(e)) { say(Trouble.Text(e)); }
         finally { Busy = false; }

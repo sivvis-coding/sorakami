@@ -73,6 +73,8 @@ public sealed partial class WidgetModel : ObservableObject
     }
     /// <summary>Whether nobody sees the game while the panel is there.</summary>
     public void Hides(bool game) => _hub.PanelHides = game;
+    /// <summary>Whether it is there, where the game stays in sight.</summary>
+    public void InGameBar(bool here) => _hub.InGameBar = here;
     /// <summary>The panel is seen and the gamepad does not get to it.</summary>
     public void CannotHear() { if (Toast.Length == 0) Say("Toca el panel una vez para usar el mando: Windows no me lo ha dado."); }
     /// <summary>Another window is in front. Nobody is listened to, nor talked to, while looking at something else.</summary>

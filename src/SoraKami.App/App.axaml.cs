@@ -32,6 +32,8 @@ public sealed class App : Application
 
     /// <summary>Opened by the link of Game Bar: out of sight, but for the panel.</summary>
     internal static bool FromLink { get; set; }
+    /// <summary>Opened by Game Bar to have the panel inside: there is nothing to show here.</summary>
+    internal static bool ForGameBar { get; set; }
     /// <summary>Signalled by a second copy that was opened by that link.</summary>
     internal static WaitHandle? AskedForPanel { get; set; }
 
@@ -54,7 +56,18 @@ public sealed class App : Application
             var window = new MainWindow { DataContext = model };
             var widget = new WidgetWindow();
             var sizes = new Sizes(hub, widget, window);
-            widget.DataContext = new WidgetModel(hub, voice, onScreen, widget.Leave, sizes.Grow);
+            PanelPipe? pipe = null;
+            GameBarPanel? bar = null;
+            var beside = new WidgetModel(hub, voice, onScreen, () => { if (bar?.IsShown == true) bar.GoAway(); else widget.Leave(); }, sizes.Grow);
+            widget.DataContext = beside;
+            bar = new((w, h, picture) => Task.Run(() => pipe?.Show(w, h, picture) ?? Task.CompletedTask)) { Model = beside, Coming = widget.Leave, Leave = sizes.PutGameBarAway };
+            sizes.Bar = bar;
+            if (OnWindows)
+            {
+                pipe = new() { Wanted = PanelLink.Get };
+                pipe.Said += act => onScreen(() => bar.Say(act));
+                pipe.Start();
+            }
             var counter = new CounterWindow { DataContext = new CounterModel(hub, onScreen, () => widget.IsVisible || window.IsActive) };
             model.GameAsked += sizes.ToGame;
             model.SmallAsked += sizes.Shrink;
@@ -95,6 +108,7 @@ public sealed class App : Application
             var paint = DispatcherTimer.Run(() => { Paint(); return true; }, TimeSpan.FromSeconds(15));
             TrayIcon.SetIcons(this, [icon]);
             if (!Background) window.Show();
+            else if (ForGameBar) { } // it asks for what it wants
             else if (FromLink) onScreen(sizes.Bring);
             else if (model.Settings.OpenedAlone(DateTime.Now) is { } ready) new NoticeWindow(ready).Show();
             if (NotReplaced) model.Library.Update.Failed();
@@ -104,7 +118,7 @@ public sealed class App : Application
             // Opening the program again brings back the one that is by the clock.
             var again = Again is { } a ? ThreadPool.RegisterWaitForSingleObject(a, (_, _) => onScreen(sizes.Open), null, Timeout.Infinite, executeOnlyOnce: false) : null;
             var asked = AskedForPanel is { } p ? ThreadPool.RegisterWaitForSingleObject(p, (_, _) => onScreen(sizes.Bring), null, Timeout.Infinite, executeOnlyOnce: false) : null;
-            desktop.Exit += (_, _) => { again?.Unregister(null); asked?.Unregister(null); paint.Dispose(); icon.Dispose(); counter.Close(); stop.Cancel(); summon.Dispose(); };
+            desktop.Exit += (_, _) => { again?.Unregister(null); asked?.Unregister(null); paint.Dispose(); icon.Dispose(); counter.Close(); stop.Cancel(); summon.Dispose(); pipe?.Dispose(); };
 
             // On a dark taskbar the dark one would not be seen.
             void Paint()
