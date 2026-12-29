@@ -15,7 +15,7 @@
     <FluentTheme>
       <FluentTheme.Palettes><ColorPaletteResources x:Key="Light" Accent="#0A66B0" /><ColorPaletteResources x:Key="Dark" Accent="#7CC8F8" /></FluentTheme.Palettes>
     </FluentTheme>
-    <Style Selector="Window">
+    <Style Selector="Window, EmbeddableControlRoot">
       <Setter Property="Background" Value="{DynamicResource Ground}" /><Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="FontFamily" Value="{StaticResource Body}" /><Setter Property="FontSize" Value="16" />
     </Style>

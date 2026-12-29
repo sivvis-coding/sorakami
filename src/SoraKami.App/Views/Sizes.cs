@@ -28,6 +28,12 @@ public sealed class Sizes
     /// <returns>The one that has been brought, or null if it was to put it away.</returns>
     public Window? Call(CallFor what)
     {
+        if (Bar is { IsShown: true }) // it is already there, only that inside Game Bar
+        {
+            if (what == CallFor.Talk) (_small.DataContext as WidgetModel)?.TalkNow();
+            else PutGameBarAway();
+            return null;
+        }
         if (what == CallFor.Talk) // only the panel listens
         {
             Small(() => _small.Bring(FromWhole));
@@ -53,6 +59,10 @@ public sealed class Sizes
     }
     internal Claim Claim { get; init; } = new();
 
+    /// <summary>The panel inside Game Bar.</summary>
+    internal GameBarPanel? Bar { get; set; }
+    internal void PutGameBarAway() => Claim.PutGameBarAway();
+
     /// <summary>The panel, or away with it, whatever they have chosen for when they call.</summary>
     public void Toggle() => Small(() => _small.Toggle(FromWhole), _whole is { IsVisible: true, WindowState: not WindowState.Minimized }); // by the clock, whose menu is what is in front
 
@@ -70,7 +80,9 @@ public sealed class Sizes
     public void Grow()
     {
         var place = (_small.DataContext as WidgetModel)?.Place;
+        bool over = Bar is { IsShown: true };
         Open();
+        if (over) Claim.For(_whole); // Game Bar is still in front of it
         (_whole.DataContext as MainModel)?.Go(place);
     }
 

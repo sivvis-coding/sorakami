@@ -442,6 +442,9 @@ public sealed class GameHub : IDisposable
     /// is Windows, but the player has gone nowhere.</summary>
     public bool PanelHides { get; set; }
 
+    /// <summary>The panel is inside Game Bar. What is in front is that, and the player has gone nowhere either.</summary>
+    public bool InGameBar { get; set; }
+
     /// <summary>The player wants to see what does not fit in two buttons.</summary>
     public bool MoreOptions { get; set; }
 
@@ -679,7 +682,7 @@ public sealed class GameHub : IDisposable
             else
             {
                 var (open, front) = Handheld.Look(running.ProcessId);
-                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && PanelHides || PanelOpen && inFront && Session?.State.Screen == ScreenMode.Exclusive, away = panel || !inFront;
+                bool inFront = front?.Id == running.ProcessId, panel = front?.Id == Environment.ProcessId || PanelOpen && (PanelHides || InGameBar) || PanelOpen && inFront && Session?.State.Screen == ScreenMode.Exclusive, away = panel || !inFront;
                 // The first one to open may have been a launcher, or a game that is still there while another is played.
                 if (!inFront && front is not null && GameWatcher.Find(Games, [front]) is { } played) { Stop(); Begin(played); }
                 else if (!open) Stop();

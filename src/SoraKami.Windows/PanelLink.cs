@@ -3,21 +3,22 @@ using Microsoft.Win32;
 namespace SoraKami.Windows;
 
 /// <summary>What a program has been opened for, when it was through a link.</summary>
-public enum Linked { No, Panel, Nothing }
+public enum Linked { No, Panel, GameBar, Nothing }
 
 /// <summary>
-/// A link that opens the panel, for Game Bar, which can do nothing else to a program. Any page or program can use it too, so that one
-/// address is all there is: it takes nothing with it, and anything that is not exactly it does nothing.
+/// The links that open SoraKami, for Game Bar, which can do nothing else to a program: with the panel, or by the clock for the panel to be
+/// inside Game Bar. Any page or program can use them too, so those two are all there are: they take nothing with them, and anything that is
+/// not exactly one of them does nothing.
 /// </summary>
 public static class PanelLink
 {
-    public const string Address = "sorakami:panel";
+    public const string Address = "sorakami:panel", ForGameBar = "sorakami:bar";
     private const string Scheme = "sorakami", Classes = @"Software\Classes", Command = Scheme + @"\shell\open\command";
     private static string Me => Environment.ProcessPath!;
 
     /// <summary>Asked before anything else is made of them: whoever writes the link may have put orders of ours after it.</summary>
     public static Linked Read(IReadOnlyList<string> arguments) =>
-        !arguments.Any(a => a.TrimStart().StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase)) ? Linked.No : arguments is [Address] ? Linked.Panel : Linked.Nothing;
+        !arguments.Any(a => a.TrimStart().StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase)) ? Linked.No : arguments is [Address] ? Linked.Panel : arguments is [ForGameBar] ? Linked.GameBar : Linked.Nothing;
 
     /// <summary>It opens this copy.</summary>
     public static bool Get() { using var classes = Registry.CurrentUser.OpenSubKey(Classes); return Opens(classes) == Line(Me); }

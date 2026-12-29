@@ -25,7 +25,8 @@ internal static class EntryPoint
         App.NotReplaced = args.Contains(NotReplaced);
         App.Demo = args.Contains("--demo");
         App.FromLink = linked == Linked.Panel;
-        App.Background = App.FromLink || args.Contains("--background");
+        App.ForGameBar = linked == Linked.GameBar;
+        App.Background = App.FromLink || App.ForGameBar || args.Contains("--background");
         App.ShowWidget = args.Contains("--widget");
         if (App.Demo || !OperatingSystem.IsWindows()) return Run(args);
 
