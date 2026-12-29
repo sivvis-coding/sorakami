@@ -106,7 +106,11 @@ public sealed class GameBarPanel : IPadPlace
         XYFocus.SetNavigationModes(_root, XYFocusNavigationModes.Enabled);
         (_root.DataContext, _root.Content, _size.Child) = (Model, _size, _view = new() { IsVisible = IsShown });
         _keys = new(_root, this);
-        Model.PropertyChanged += (_, c) => { if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null; };
+        Model.PropertyChanged += (_, c) =>
+        {
+            if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null;
+            if (c.PropertyName == nameof(Model.Tab)) _keys.StartOver(); // another page, and what was pressed to come has gone
+        };
     }
 
     private void Come()
@@ -170,7 +174,7 @@ public sealed class GameBarPanel : IPadPlace
     }
 
     bool IPadPlace.ChangeTab(int by) => Model.MoveTab(by);
-    bool IPadPlace.Back() { if (!Model.Back()) Model.GoBackCommand.Execute(null); return true; }
+    bool IPadPlace.Back() { Model.GoBackCommand.Execute(null); return true; }
     void IPadPlace.Play() { if (!Model.Hearing) Model.OpenAppCommand.Execute(null); }
     void IPadPlace.Talk() => Model.NoteCommand.Execute(null);
 }

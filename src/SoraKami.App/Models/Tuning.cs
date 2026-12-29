@@ -84,7 +84,7 @@ public sealed class Tuning(GameHub hub, Action<string> say, Func<Page?, Task> te
         if (ideas.Length > 0) return Idea(0);
         if (!alone) return null;
         var why = now.Stats.Frames > 0 ? Diagnosis.WhatLimits(now.Stats, now.Target) : NotAllowed ?? "Aún no he medido cómo va: juega un minuto y pídemelo otra vez.";
-        var more = all.Count > 0 ? $" En la pestaña FPS, pulsa «{(symptom == Symptom.Blurry ? "Se ve borroso" : "Va a tirones")}» y verás más ideas." : "";
+        var more = all.Count > 0 ? $" {(hub.InGameBar ? "Abre SoraKami y, en Rendimiento" : "En la pestaña FPS")}, pulsa «{(symptom == Symptom.Blurry ? "Se ve borroso" : "Va a tirones")}» y verás más ideas." : "";
         return new(title, $"No me queda nada que cambiar desde aquí. {why}{more}", speak, claude(null));
 
         Page Idea(int i)

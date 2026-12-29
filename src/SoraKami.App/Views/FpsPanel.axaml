@@ -17,7 +17,7 @@
         </StackPanel>
         <Grid x:Name="DetailPlace" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <TextBlock x:Name="DetailText" LineHeight="22" MaxLines="3" TextTrimming="WordEllipsis" Text="{Binding Detail}" />
-          <Button x:Name="WholeButton" Grid.Column="1" Content="Ver más" VerticalAlignment="Center" Command="{Binding SeeDetailCommand}" IsVisible="False" />
+          <Button x:Name="WholeButton" Grid.Column="1" Content="Ver más" VerticalAlignment="Center" Command="{Binding SeeCommand}" CommandParameter="{Binding Detail}" IsVisible="False" />
         </Grid>
       </Grid>
     </Border>

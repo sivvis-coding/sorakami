@@ -1,9 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using SoraKami.App.Models;
 using SoraKami.App.Views;
+using SoraKami.Games;
+using SoraKami.Performance;
 using SoraKami.Windows;
 
 namespace SoraKami.App.Tests;
@@ -23,8 +26,9 @@ public sealed class GameBarTests
         private readonly Window _root = new() { WindowDecorations = WindowDecorations.None, Width = 640, Height = 480 };
 
         /// <param name="window">Painted in a window, which is seen, to compare.</param>
-        public Bar(bool game = true, bool window = false)
+        public Bar(bool game = true, bool window = false, bool claude = false)
         {
+            if (claude) SafeFile.Write(Path.Combine(S.Handheld.DataFolder, "assistant.json"), new AssistantChoice(Agreed: true));
             if (game) S.StartGame("Full");
             GameBarPanel? panel = null;
             Model = new(S.Hub, S.Voice, a => Avalonia.Threading.Dispatcher.UIThread.Post(a), () => panel!.GoAway(), () => Opened++);
@@ -41,7 +45,12 @@ public sealed class GameBarTests
         public T Find<T>(Func<T, bool> which) where T : Control => Panel.Root!.GetVisualDescendants().OfType<T>().First(c => c.IsEffectivelyVisible && which(c));
         public Button Button(string says) => Find<Button>(b => b.Content as string == says);
         public object? Focused => (Panel.Root!.FocusManager!.GetFocusedElement() as Button)?.Content;
-        public void Touch(Control c) { var at = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value; Say(PanelSays.Tap, (int)at.X, (int)at.Y); }
+        public void Touch(Control c)
+        {
+            Point At() => c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value;
+            S.Until(() => Panel.Root!.InputHitTest(At()) is Visual hit && (hit == c || c.IsVisualAncestorOf(hit))); // what has just come is not there to be touched until it has been painted
+            Say(PanelSays.Tap, (int)At().X, (int)At().Y);
+        }
         private readonly List<Window> _others = [];
         /// <summary>In Xbox mode, with the two windows.</summary>
         /// <param name="late">Game Bar has no time to come. If not it has plenty, because the first picture is slow.</param>
@@ -101,6 +110,85 @@ public sealed class GameBarTests
         Assert.Equal((true, 0), (b.Model.OnHome, b.Left));
         b.Press(Pad.B);
         Assert.Equal(1, b.Left);
+    }
+
+    /// <summary>What has been pressed to go to a page is not there any more, and what is near is for something else.</summary>
+    [AvaloniaTheory, InlineData("Trofeos", "Ya lo tengo"), InlineData("Voz", "Hablar")]
+    public void Each_page_starts_on_what_it_is_for(string page, string on)
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 720, 516, 150);
+        b.Say(PanelSays.Shown);
+        for (int i = 0; i < 10 && b.Focused as string != page; i++) b.Press(b.Focused as string == "Trofeos" ? Pad.Right : Pad.Down);
+        Assert.Equal(page, b.Focused);
+        b.Press(Pad.A);
+        Assert.Equal(on, b.Focused);
+        b.Press(Pad.B);
+        Assert.Equal("Rendimiento", b.Focused);
+    }
+
+    /// <summary>As with B: it does not go on by itself, and is not said over the game.</summary>
+    [AvaloniaFact]
+    public void Going_back_with_a_finger_stops_what_is_going_on()
+    {
+        using var b = new Bar(claude: true);
+        using var answer = new ManualResetEventSlim();
+        b.S.Handheld.Voice.Says = "¿Por qué va a tirones?";
+        b.S.Handheld.ClaudeWrites = _ => { answer.Wait(); return DemoHandheld.Answering("Por la gráfica."); };
+        b.Model.Assistant.Blink = TimeSpan.Zero; // or a quick test touches before its time
+        b.Come();
+        b.Touch(b.Button("Voz"));
+        b.Touch(b.Button("Hablar"));
+        b.S.Until(() => b.Model.Assistant.Thinking);
+        b.Look();
+        b.Touch(b.Button("Volver"));
+        Assert.Equal((false, true, 0), (b.Model.Assistant.Thinking, b.Model.OnAssistant, b.Left));
+        answer.Set();
+        b.S.Until(() => b.S.Handheld.Claudes == 0);
+        Assert.Empty(b.S.Handheld.Mouth.Said);
+        b.Look();
+        b.Touch(b.Button("Volver"));
+        Assert.True(b.Model.OnHome);
+    }
+
+    [AvaloniaFact]
+    public void What_is_wrong_is_said_there_and_can_be_read_whole()
+    {
+        using var b = new Bar();
+        b.S.Handheld.Allowed = Permission.Missing;
+        b.Say(PanelSays.Size, 720, 516, 150);
+        b.Say(PanelSays.Shown);
+        var fps = b.Model.Game!.Performance;
+        Assert.StartsWith("Me falta el permiso de Windows", fps.Short);
+        b.Find<TextBlock>(t => t.Text == fps.Short);
+        (b.S.Handheld.Allowed, b.S.Handheld.Deaf, b.S.Handheld.Screen, b.S.Handheld.Capable) = (Permission.Granted, true, ScreenMode.Window, 110);
+        b.S.Hub.SetPlan(b.Model.Game.Game, new(60));
+        b.S.Hub.PanelOpen = false;
+        b.S.Hub.Session!.Here();
+        foreach (var f in b.S.Handheld.Play(20)) b.S.Hub.Session.Add(f);
+        b.S.Settle(); b.Look();
+        Assert.Equal(("Este juego no hace caso al límite", fps.Detail), (fps.Headline, fps.Short));
+        b.Touch(b.Button("Ver más"));
+        Assert.Equal(fps.Detail, b.Model.Toast);
+    }
+
+    /// <summary>It comes by itself, and somebody may be about to touch what is below.</summary>
+    [AvaloniaFact]
+    public void Putting_the_limit_back_moves_nothing()
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 720, 516, 150);
+        b.Say(PanelSays.Shown);
+        b.Touch(b.Button("60"));
+        double Place(string says) => b.Button(says).TranslatePoint(default, b.Panel.Root!)!.Value.Y;
+        var before = (Place("Rendimiento"), Place("Abrir SoraKami"));
+        b.S.Handheld.Amd.State = b.S.Handheld.Amd.State with { Cap = new(true, 1000) };
+        foreach (var f in b.S.Handheld.Play(20)) b.S.Hub.Session!.Add(f);
+        b.S.Settle(); b.Look();
+        var back = b.Button("Volver a ponerlo");
+        Assert.Equal(before, (Place("Rendimiento"), Place("Abrir SoraKami")));
+        b.Touch(back);
+        Assert.Equal(60, b.S.Hub.Session!.State.Cap);
     }
 
     /// <summary>The corner with the FPS goes and comes at once, and is remembered.</summary>

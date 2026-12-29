@@ -36,25 +36,27 @@ public partial class PacePanel : UserControl { public PacePanel() => InitializeC
 public partial class LimitsPanel : UserControl { public LimitsPanel() => InitializeComponent(); }
 
 public partial class WidgetView : UserControl { public WidgetView() => InitializeComponent(); }
-public partial class BarView : UserControl { public BarView() => InitializeComponent(); }
+public partial class BarView : UserControl { public BarView() { InitializeComponent(); Whole.Offer(SaysText, SaysPlace, WholeButton); } }
 public partial class TrophyPanel : UserControl { public TrophyPanel() => InitializeComponent(); }
 public partial class RestartPanel : UserControl { public RestartPanel() => InitializeComponent(); }
 
-public partial class FpsPanel : UserControl
-{
-    public FpsPanel()
-    {
-        InitializeComponent();
-        DetailText.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) OfferWhole(); };
-        DetailPlace.PropertyChanged += (_, e) => { if (e.Property == BoundsProperty) OfferWhole(); };
-    }
+public partial class FpsPanel : UserControl { public FpsPanel() { InitializeComponent(); Whole.Offer(DetailText, DetailPlace, WholeButton); } }
 
-    // Measured without the button beside it, or the button itself would be the reason for it to be there.
-    private void OfferWhole()
+/// <summary>What does not fit in its place can be read whole.</summary>
+internal static class Whole
+{
+    public static void Offer(TextBlock text, Control place, Button button)
     {
-        if (DetailPlace.Bounds.Width <= 0) return;
-        using var whole = new TextLayout(DetailText.Text, new(DetailText.FontFamily, DetailText.FontStyle, DetailText.FontWeight), DetailText.FontSize, null, textWrapping: TextWrapping.Wrap, maxWidth: DetailPlace.Bounds.Width);
-        WholeButton.IsVisible = whole.TextLines.Count > DetailText.MaxLines;
+        text.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) Look(); };
+        place.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Visual.BoundsProperty) Look(); };
+
+        // Measured without the button beside it, or the button itself would be the reason for it to be there.
+        void Look()
+        {
+            if (place.Bounds.Width <= 0) return;
+            using var whole = new TextLayout(text.Text, new(text.FontFamily, text.FontStyle, text.FontWeight), text.FontSize, null, textWrapping: TextWrapping.Wrap, maxWidth: place.Bounds.Width);
+            button.IsVisible = whole.TextLines.Count > text.MaxLines;
+        }
     }
 }
 public partial class GraphicsPanel : UserControl { public GraphicsPanel() => InitializeComponent(); }

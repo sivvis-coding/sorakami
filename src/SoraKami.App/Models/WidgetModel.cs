@@ -166,8 +166,13 @@ public sealed partial class WidgetModel : ObservableObject
     [RelayCommand] private void Next() => Game?.Trophies.Move(1);
     [RelayCommand] private void Previous() => Game?.Trophies.Move(-1);
     [RelayCommand] private void Hide() => _hide();
-    /// <summary>Inside Game Bar: from a page to the first one, and from there to the game.</summary>
-    [RelayCommand] private void GoBack() { if (OnHome || _straight) _hide(); else Pick("0"); }
+    /// <summary>Inside Game Bar: gives up what is going on, or goes from a page to the first one, or from there to the game.</summary>
+    [RelayCommand]
+    private void GoBack()
+    {
+        if (Back()) return;
+        if (OnHome || _straight) _hide(); else Pick("0");
+    }
 
     public bool Counts => _hub.OverGame.Counter;
     public string CounterText => $"Contador: {(Counts ? "sí" : "no")}";

@@ -1065,6 +1065,9 @@ public class TuningTests
         Assert.Equal(("No me queda nada que cambiar desde aquí. Lo que frena es la gráfica: bajar resolución o calidad sí ayuda.", "Hablar · Preguntar a Claude"), (It(s).Text, Buttons(s)));
         for (Say(s, "Se ve borroso"); It(s).Main.Text == "Aplicar"; Say(s, "Se ve borroso")) Press(s, "Aplicar");
         Assert.EndsWith(" En la pestaña FPS, pulsa «Se ve borroso» y verás más ideas.", It(s).Text); // there is a mod
+        s.Hub.InGameBar = true; // there are no tabs there
+        Say(s, "Se ve borroso");
+        Assert.EndsWith(" Abre SoraKami y, en Rendimiento, pulsa «Se ve borroso» y verás más ideas.", It(s).Text);
     }
 
     [AvaloniaFact]

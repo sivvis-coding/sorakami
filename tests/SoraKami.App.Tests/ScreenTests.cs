@@ -184,7 +184,7 @@ public class ScreenTests
         Same("Este juego no hace caso al límite");
         Assert.True(whole.IsVisible || width != 0);
         if (!whole.IsVisible) return;
-        whole.Command!.Execute(null);
+        whole.Command!.Execute(whole.CommandParameter);
         s.Settle();
         Assert.Equal(fps.Detail, width == 0 ? s.Widget.Toast : s.Main.Toast);
         Assert.Equal(places, Places());

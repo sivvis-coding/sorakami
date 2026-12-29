@@ -8,6 +8,7 @@
         <StackPanel Margin="16,12" Spacing="10">
           <TextBlock Classes="title" Text="Ningún juego abierto" IsVisible="{Binding !HasGame}" />
           <Panel IsVisible="{Binding HasGame}"><StackPanel Spacing="10" DataContext="{Binding Game.Performance}" x:DataType="m:PerformanceModel">
+            <!-- It changes by itself while somebody is about to press something below, so it never grows. -->
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="96">
               <Panel Width="96" Height="96">
                 <v:Dial Value="{Binding Average}" Target="{Binding Wanted}" Mood="{Binding Mood}" />
@@ -15,10 +16,13 @@
               </Panel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <TextBlock Classes="title" LineHeight="24" MaxLines="1" TextTrimming="CharacterEllipsis" Text="{Binding Headline}" />
-                <TextBlock FontSize="16" LineHeight="21" MaxLines="3" TextTrimming="WordEllipsis" Text="{Binding ModeText}" />
+                <Grid x:Name="SaysPlace" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding !CanPutBack}">
+                  <TextBlock x:Name="SaysText" FontSize="16" LineHeight="21" MaxLines="3" TextTrimming="WordEllipsis" Text="{Binding Short}" />
+                  <Button x:Name="WholeButton" Grid.Column="1" Classes="tight" Content="Ver más" VerticalAlignment="Center" Command="{Binding SeeCommand}" CommandParameter="{Binding Short}" IsVisible="False" />
+                </Grid>
+                <Button Content="Volver a ponerlo" Classes="main fill" Margin="0,8,0,0" IsVisible="{Binding CanPutBack}" Command="{Binding PutBackCommand}" />
               </StackPanel>
             </Grid>
-            <Button Content="Volver a poner el límite" Classes="main fill" IsVisible="{Binding CanPutBack}" Command="{Binding PutBackCommand}" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
               <Button Classes="fill" Content="Rendimiento" Classes.chosen="{Binding IsPerformance}" Command="{Binding PlayCommand}" CommandParameter="Performance" />
               <Button Grid.Column="1" Classes="fill" Content="Calidad" Classes.chosen="{Binding IsQuality}" Command="{Binding PlayCommand}" CommandParameter="Quality" />

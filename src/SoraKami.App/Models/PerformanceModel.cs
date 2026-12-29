@@ -56,7 +56,10 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     private (SavedGame, bool, bool, bool, int?) _seen; // the last time that everything was looked at
 
     [ObservableProperty] public partial string Headline { get; private set; } = "";
-    [ObservableProperty] public partial string Detail { get; private set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Short))] public partial string Detail { get; private set; } = "";
+    /// <summary>Where only one text fits: what is wrong, if there is something, or how the mode goes.</summary>
+    public string Short => _amiss ? Detail : ModeText;
+    private bool _amiss;
     /// <summary>The number on the display, and whether there is one to show.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FpsText))] public partial string Fps { get; private set; } = "";
     /// <summary>Null while there is nothing measured.</summary>
@@ -109,7 +112,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     [RelayCommand] private void PutBack() => Change(plan => plan);
     public bool HasGraph => HasNumbers && Recent.Count > 0 && !CanPutBack; // that button goes in its place
     /// <summary>What did not fit, where messages go, so that nothing else has to move.</summary>
-    [RelayCommand] private void SeeDetail() => _say(Detail);
+    [RelayCommand] private void See(string text) => _say(text);
     public bool Auto => Plan.Auto;
     public string AutoText => Auto ? "Automático: sí" : "Automático: no";
     public bool IsBlurry => Symptom == Games.Symptom.Blurry;
@@ -158,7 +161,11 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
 
     private void Change(Func<GamePlan, GamePlan> to, bool limit = true)
     {
-        try { _hub.SetPlan(_game, to(_hub.PlanOf(_game)), limit); }
+        try
+        {
+            _hub.SetPlan(_game, to(_hub.PlanOf(_game)), limit);
+            if (_hub.InGameBar && Session?.Failed is { } failed) _say(failed); // there is no other place there that says it
+        }
         catch (Exception e) when (Trouble.Expected(e)) { _say(Trouble.Text(e)); }
         Refresh();
     }
@@ -200,7 +207,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
 
     public void Refresh()
     {
-        _seen = Now;
+        (_seen, _amiss) = (Now, false);
         if (Plan.Target is { } t && t != Most && !Presets.Contains(t)) Custom = t;
         if (Session is { } s)
         {
@@ -265,7 +272,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     public bool IsPerformance => _hub.Saved(_game.Profile.Id).Mode == PlayMode.Performance;
     public bool IsQuality => _hub.Saved(_game.Profile.Id).Mode == PlayMode.Quality;
     /// <summary>What comes next, or how far it has got in this game.</summary>
-    [ObservableProperty] public partial string ModeText { get; private set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Short))] public partial string ModeText { get; private set; } = "";
     /// <summary>A mod that would do it better, if there is one.</summary>
     [ObservableProperty] public partial string? BetterMod { get; private set; }
     [RelayCommand] private void SeeMod() => _showMods();
@@ -432,6 +439,13 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
 
     private void Describe(LiveState live)
     {
+        Tell(live);
+        _amiss = Mood == Mood.Startled || live.Paused || live.Message.Length > 0 || live.Stats.Frames == 0 && NotAllowed(_hub.Handheld.Permission()) is not null;
+        OnPropertyChanged(nameof(Short));
+    }
+
+    private void Tell(LiveState live)
+    {
         // What they chose and what there is are two things, and only the first one is a goal.
         var lost = live is { Ours: false, Plan.Target: { } chosen } ? $"Tu límite de {chosen} no está puesto" : null;
         Mood = lost is not null || live.Ignored || live is { Stats.Frames: > 0, Cap: { } most } && !live.Stats.Reaches(most) ? Mood.Startled : Mood.Calm;
@@ -478,6 +492,6 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
 
     /// <summary>What is left when the driver cannot hold the game: the limit of the game itself, if it has one.</summary>
     private string OwnLimit(int fps) => Advice.Any(a => a.Advice.Set?.ContainsKey(Option.FrameCap) == true)
-        ? "Prueba con el del propio juego: lo tienes en «Más opciones», para cuando lo cierres."
+        ? $"Prueba con el del propio juego: lo tienes en «Más opciones»{(_hub.InGameBar ? ", al abrir SoraKami" : "")}, para cuando lo cierres."
         : $"Si el juego tiene su propio límite de FPS, ponlo en {fps} en sus opciones.";
 }
