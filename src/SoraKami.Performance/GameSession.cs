@@ -321,8 +321,17 @@ public sealed class GameSession
     }
     private bool _covered;
 
-    /// <summary>The panel has just come, and nobody will look until later.</summary>
-    public void Cover() { lock (_lock) _covered = true; }
+    /// <summary>The panel has just come, and nobody will look until later. They may have gone through Game Bar to open it: if all is still as the
+    /// plan says, they have changed nothing on the way, and what changes as they go back is not their choice.</summary>
+    public void Cover()
+    {
+        lock (_lock)
+        {
+            if (_ended) return;
+            _covered = true;
+            if (_elsewhere) Lost();
+        }
+    }
 
     // A notice may take the front for a moment, and the watts are not worth moving for that.
     private const int LooksToLend = 2;

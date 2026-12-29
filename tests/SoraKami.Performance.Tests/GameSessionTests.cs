@@ -941,6 +941,25 @@ public class GameSessionTests : InFolder
         Assert.Equal(new(Afmf: new(true, 0)), s.Theirs(_amd.Now));
     }
 
+    /// <summary>They change it in AMD Software and open the panel before going back. The second time it stays, as they were told.</summary>
+    [Fact]
+    public void What_the_player_has_changed_on_the_way_to_the_panel_is_still_a_choice()
+    {
+        _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+        var s = Session(new(60, Driver: new(Afmf: new(false, 0))));
+        Play(s, 60, 16);
+        foreach (bool stays in new[] { false, true })
+        {
+            s.Away(); s.Away();
+            _amd.Now = _amd.Now with { Afmf = new(true, 0) };
+            s.Cover();
+            s.Away(panel: true);
+            s.Here();
+            Play(s, 60, 31);
+            Assert.Equal(stays, _amd.Now.Afmf!.Value.On);
+        }
+    }
+
     /// <summary>What is sent as they pick is not what is sent when they come back, where the profile does it again.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public void Picking_another_limit_does_not_leave_the_way_open_to_a_program(bool elsewhere)

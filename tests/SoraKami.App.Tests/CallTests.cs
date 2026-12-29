@@ -273,8 +273,8 @@ public class CallTests
     }
 
     /// <summary>Looking at the panel is not going anywhere, although what is in front is Windows. A profile turns AFMF on each time that the game comes back.</summary>
-    [AvaloniaFact]
-    public void In_Xbox_mode_the_panel_does_not_make_a_choice_of_what_a_program_changes()
+    [AvaloniaTheory, InlineData(false), InlineData(true)]
+    public void In_Xbox_mode_the_panel_does_not_make_a_choice_of_what_a_program_changes(bool throughGameBar)
     {
         using var s = new Stage();
         var amd = s.Handheld.Amd;
@@ -286,6 +286,12 @@ public class CallTests
         var shell = s.Handheld.Running[^1] with { Id = 4242, Path = @"C:\Windows\explorer.exe" };
         for (int i = 0; i < 3; i++)
         {
+            if (throughGameBar) // a few seconds, until they find the button
+            {
+                s.Handheld.Running.Add(shell with { Id = 4243, Path = @"C:\Program Files\WindowsApps\GameBar.exe" });
+                for (int t = 0; t < 4; t++) s.Hub.Tick();
+                s.Handheld.Running.RemoveAt(s.Handheld.Running.Count - 1);
+            }
             s.ShowWidget();
             (s.Front, s.Hidden) = (Stage.Shell, true);
             s.Handheld.Running.Add(shell);
