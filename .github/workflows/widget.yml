@@ -28,7 +28,7 @@ jobs:
       - run: tools/try-widget.ps1 out
         shell: powershell
       # As the app does it, over the one that is open.
-      - run: dotnet test tests/SoraKami.Windows.Tests --filter "FullyQualifiedName~GameBarWidget|FullyQualifiedName~PanelPipe"
+      - run: dotnet test tests/SoraKami.Windows.Tests --filter "FullyQualifiedName~GameBarWidget|FullyQualifiedName~PanelPipe" --blame-hang-timeout 3m --blame-hang-dump-type none
         env:
           SORAKAMI_WIDGET: ${{ github.workspace }}/out
           VSTEST_CONNECTION_TIMEOUT: 300 # as in build.yml

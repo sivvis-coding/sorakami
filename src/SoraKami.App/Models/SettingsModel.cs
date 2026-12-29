@@ -177,7 +177,7 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
         try
         {
             hub.Handheld.OpensFromGameBar = !FromGameBar;
-            Problems = FromGameBar ? "Hecho: ya no me abrirá." : GameBar.Offers && !GameBar.IsOld ? "Hecho. Falta el widget: pulsa «Instalar el widget de Game Bar»." : "Hecho. En Game Bar, elige el widget de SoraKami y pulsa «Abrir SoraKami».";
+            Problems = FromGameBar ? "Hecho: ya no me abrirá." : GameBar.Offers && !GameBar.IsOld ? "Hecho. Falta el widget: pulsa «Instalar el widget de Game Bar»." : "Hecho. En Game Bar, elige el widget de SoraKami: el panel sale ahí mismo.";
         }
         catch (Exception e) when (Trouble.Expected(e)) { Problems = Trouble.Text(e); }
         _fromGameBar = null;

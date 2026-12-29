@@ -1,8 +1,10 @@
 using Microsoft.Gaming.XboxGameBar;
 using System.Diagnostics.CodeAnalysis;
 using Windows.ApplicationModel.Activation;
+using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using WinRT;
 
 namespace SoraKami.Widget;
@@ -49,6 +51,8 @@ internal sealed partial class App : Application
 
     private void Show(Frame frame)
     {
+        // With it, what comes after waiting is on the thread of the screen too. Only the Main that is made by itself puts it.
+        SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
         var panel = new Panel(() => _widget?.Visible ?? Window.Current.Visible);
         var told = new TextBlock { Text = "Buscando a SoraKami…", TextWrapping = TextWrapping.Wrap, FontSize = 18 };
         bool there = false, asked = false;
@@ -61,7 +65,7 @@ internal sealed partial class App : Application
         {
             var to = new Uri(link); // nothing goes with it
             try { return _widget is { } widget ? await widget.LaunchUriAsync(to) : await global::Windows.System.Launcher.LaunchUriAsync(to); }
-            catch (Exception e) { told.Text = $"Detalle técnico: {e.GetType().Name}: {e.Message}"; return false; }
+            catch (Exception) { return false; } // whoever asked says what to do
         }
         async void OpenClaude()
         {
@@ -69,7 +73,6 @@ internal sealed partial class App : Application
             (note.Text, note.Visibility) = (NoClaude, Visibility.Visible);
         }
         claude.Click += (_, _) => OpenClaude();
-        panel.View += OpenClaude;
         turnOn.Click += async (_, _) =>
         {
             told.Text = "Encendiendo SoraKami…";
@@ -94,6 +97,7 @@ internal sealed partial class App : Application
             bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, panel.Beat);
             bar.RequestedThemeChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, () => frame.RequestedTheme = bar.RequestedTheme);
         }
+        Window.Current.Closed += (_, _) => panel.Close(); // there is room for one
         Window.Current.Activated += (_, e) =>
         {
             if (e.WindowActivationState == global::Windows.UI.Core.CoreWindowActivationState.Deactivated) panel.Left();
@@ -105,6 +109,13 @@ internal sealed partial class App : Application
         Grid.SetRow(note, 1);
         Grid.SetRow(claude, 2);
         foreach (var part in new UIElement[] { panel, without, note, claude }) all.Children.Add(part);
+        // Whatever has the focus, and also when there is no panel: in Xbox mode there is no other way to Claude.
+        all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            if (e.OriginalKey != VirtualKey.GamepadView) return;
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) OpenClaude();
+        }), handledEventsToo: true);
         frame.Content = all;
         Window.Current.Content = frame;
         Window.Current.Activate();

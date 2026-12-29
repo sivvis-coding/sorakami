@@ -26,11 +26,10 @@ internal sealed partial class Panel : UserControl
     private NamedPipeClientStream? _pipe;
     private WriteableBitmap? _picture;
     private double _drag;
+    private bool _closed;
 
     /// <summary>Whether there is a panel to show, and if not, what is known of it. On the thread of the screen.</summary>
     public event Action<bool, string>? Changed;
-    /// <summary>The player has pressed the button that is not for the panel.</summary>
-    public event Action? View;
 
     /// <param name="seen">Whether Game Bar shows it.</param>
     public Panel(Func<bool> seen)
@@ -48,6 +47,14 @@ internal sealed partial class Panel : UserControl
         _beat.Tick += (_, _) => Beat();
         Loaded += (_, _) => { Focus(FocusState.Programmatic); _beat.Start(); };
         _ = Connect();
+    }
+
+    /// <summary>The widget goes, and leaves the place for the next one.</summary>
+    public void Close()
+    {
+        _closed = true;
+        _beat.Stop();
+        _pipe?.Dispose();
     }
 
     private double Scale_ => XamlRoot?.RasterizationScale ?? 1;
@@ -86,7 +93,6 @@ internal sealed partial class Panel : UserControl
         bool again = e.KeyStatus.WasKeyDown;
         if (e.OriginalKey is VirtualKey.GamepadRightThumbstickUp) Say(PanelSays.Scroll, -60);
         else if (e.OriginalKey is VirtualKey.GamepadRightThumbstickDown) Say(PanelSays.Scroll, 60);
-        else if (e.OriginalKey is VirtualKey.GamepadView) { if (!again) View?.Invoke(); }
         else if (pad is not { } which || _pipe is null) return;
         else if (!again || which < 4) Say(PanelSays.Press, which); // only the directions repeat
         e.Handled = true;
@@ -109,7 +115,7 @@ internal sealed partial class Panel : UserControl
     /// <summary>For as long as the widget is there: SoraKami may be opened, closed or updated meanwhile.</summary>
     private async Task Connect()
     {
-        while (true)
+        while (!_closed)
         {
             string why = "";
             try
@@ -123,12 +129,16 @@ internal sealed partial class Panel : UserControl
                 why = await Pictures(pipe);
             }
             catch (TimeoutException) { }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ObjectDisposedException) { why = $"Detalle técnico: {e.GetType().Name}: {e.Message}"; }
+            catch (Exception e) { why = $"No me entiendo con SoraKami. Ciérralo, vuelve a abrirlo y espera un momento aquí.\nDetalle técnico: {e.GetType().Name}: {e.Message}"; }
             _pipe = null;
+            if (_closed) return;
             Changed?.Invoke(false, why);
+            Log(why);
             await Task.Delay(1000);
         }
     }
+
+    private static void Log(string why) { try { File.WriteAllText(Path.Combine(global::Windows.Storage.ApplicationData.Current.LocalFolder.Path, "panel.txt"), why); } catch (Exception) { } }
 
     /// <returns>What there is to tell when there are no more.</returns>
     private async Task<string> Pictures(NamedPipeClientStream pipe)
