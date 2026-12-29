@@ -7,7 +7,7 @@ using WinRT;
 
 namespace SoraKami.Widget;
 
-/// <summary>The buttons for Game Bar: one opens the panel, and the other Claude, which in Xbox mode has no other way in. Everything else is done by SoraKami itself.</summary>
+/// <summary>SoraKami inside Game Bar: its panel, which it paints itself, and a button for Claude, which in Xbox mode has no other way in.</summary>
 internal sealed partial class App : Application
 {
     private XboxGameBarWidget? _widget; // Game Bar lets go of the widget if nobody holds this
@@ -18,7 +18,7 @@ internal sealed partial class App : Application
         Start(_ => new App());
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args) => Show(new Frame(), "Ábreme con el botón Xbox: estoy en la lista de widgets.");
+    protected override void OnLaunched(LaunchActivatedEventArgs args) => Show(new Frame());
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(XboxGameBarWidgetActivatedEventArgs))]
     protected override void OnActivated(IActivatedEventArgs args)
@@ -32,31 +32,82 @@ internal sealed partial class App : Application
             Window.Current.Content = frame;
             _widget = new XboxGameBarWidget(game, Window.Current.CoreWindow, frame);
             frame.RequestedTheme = _widget.RequestedTheme;
-            Show(frame, "Abre SoraKami encima del juego.");
+            Show(frame);
         }
-        catch (Exception e) { Show(frame, $"Game Bar me ha abierto, pero no nos entendemos.\nDetalle técnico: {e.GetType().Name}: {e.Message}"); }
+        catch (Exception e)
+        {
+            frame.Content = new TextBlock { Text = $"Game Bar me ha abierto, pero no nos entendemos. Cierra el widget y vuelve a abrirlo.\nDetalle técnico: {e.GetType().Name}: {e.Message}", TextWrapping = TextWrapping.Wrap, FontSize = 18, Margin = new(20) };
+            Window.Current.Content = frame;
+            Window.Current.Activate();
+        }
     }
 
-    private const string NotThere = "No he podido abrirlo. Abre SoraKami en el escritorio, entra en «Ajustes» y pon «Abrirme desde Game Bar: sí».";
+    private const string Off = "SoraKami no está encendido. Enciéndelo aquí, y el panel sale solo.";
+    private const string NotThere = "No he podido encenderlo. Abre SoraKami en el escritorio, entra en «Ajustes» y pon «Abrirme desde Game Bar: sí».";
+    private const string Old = "SoraKami no contesta. Si ya está abierto, actualízalo desde su biblioteca. Y en «Ajustes» tiene que poner «Abrirme desde Game Bar: sí».";
     private const string NoClaude = "No he podido abrir Claude. Instala su app para Windows, ábrela una vez en el escritorio y vuelve a pulsar.";
 
-    private void Show(Frame frame, string text)
+    private void Show(Frame frame)
     {
-        var told = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 18 };
-        Button To(string name, string link, string notThere)
+        var panel = new Panel(() => _widget?.Visible ?? Window.Current.Visible);
+        var told = new TextBlock { Text = "Buscando a SoraKami…", TextWrapping = TextWrapping.Wrap, FontSize = 18 };
+        bool there = false, asked = false;
+        var claude = new Button { Content = "Abrir Claude (botón Vista)", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(12, 8, 12, 8), IsTabStop = false };
+        var turnOn = new Button { Content = "Encender SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var without = new StackPanel { Padding = new(20), Spacing = 16, Children = { told, turnOn } };
+        var note = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = "Gatillos: cambiar de pestaña. B: volver al juego." };
+
+        async Task<bool> Open(string link)
         {
-            var button = new Button { Content = $"Abrir {name}", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = _widget is not null };
-            button.Click += async (_, _) =>
-            {
-                string how;
-                try { how = await _widget!.LaunchUriAsync(new Uri(link)) ? $"Abriendo {name}…" : notThere; }
-                catch (Exception e) { how = $"{notThere}\nDetalle técnico: {e.GetType().Name}: {e.Message}"; }
-                await told.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => told.Text = how);
-            };
-            return button;
+            var to = new Uri(link); // nothing goes with it
+            try { return _widget is { } widget ? await widget.LaunchUriAsync(to) : await Windows.System.Launcher.LaunchUriAsync(to); }
+            catch (Exception e) { told.Text = $"Detalle técnico: {e.GetType().Name}: {e.Message}"; return false; }
         }
-        frame.Content = new StackPanel { Padding = new Thickness(20), Spacing = 16, Children = { told, To("SoraKami", "sorakami:panel", NotThere), To("Claude", "claude:", NoClaude) } }; // nothing goes with that link
+        async void OpenClaude()
+        {
+            if (await Open("claude:")) return;
+            (note.Text, note.Visibility) = (NoClaude, Visibility.Visible);
+        }
+        claude.Click += (_, _) => OpenClaude();
+        panel.View += OpenClaude;
+        turnOn.Click += async (_, _) =>
+        {
+            told.Text = "Encendiendo SoraKami…";
+            bool opened = await Open("sorakami:bar");
+            if (opened) await Task.Delay(15_000); // the first time it takes a while
+            asked = true;
+            if (!there) told.Text = opened ? Old : NotThere;
+        };
+        panel.Changed += (now, why) =>
+        {
+            bool before = there;
+            there = now;
+            (panel.Opacity, note.Visibility) = (now ? 1 : 0, now ? Visibility.Visible : Visibility.Collapsed);
+            without.Visibility = now ? Visibility.Collapsed : Visibility.Visible;
+            if (now) return;
+            if (why.Length > 0) told.Text = why;
+            else if (before || !asked && told.Text.StartsWith("Buscando")) told.Text = Off;
+            if (before) turnOn.Focus(FocusState.Programmatic);
+        };
+        if (_widget is { } bar)
+        {
+            bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, panel.Beat);
+            bar.RequestedThemeChanged += async (_, _) => await panel.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => frame.RequestedTheme = bar.RequestedTheme);
+        }
+        Window.Current.Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == Windows.UI.Core.CoreWindowActivationState.Deactivated) panel.Left();
+            else if (there) panel.Focus(FocusState.Programmatic);
+        };
+
+        panel.Opacity = 0;
+        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+        Grid.SetRow(note, 1);
+        Grid.SetRow(claude, 2);
+        foreach (var part in new UIElement[] { panel, without, note, claude }) all.Children.Add(part);
+        frame.Content = all;
         Window.Current.Content = frame;
         Window.Current.Activate();
+        if (_widget is not null) turnOn.Loaded += (_, _) => turnOn.Focus(FocusState.Programmatic);
     }
 }

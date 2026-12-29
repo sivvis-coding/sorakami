@@ -24,6 +24,10 @@
     <GameBarKit>7.3.2607010</GameBarKit>
   </PropertyGroup>
   <ItemGroup>
+    <!-- What it and SoraKami say to each other. -->
+    <Compile Include="../src/SoraKami.Windows/PanelWire.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" />
     <!-- It is only for the old .NET, so its files are taken by hand. -->
     <PackageDownload Include="Microsoft.Gaming.XboxGameBar" Version="[$(GameBarKit)]" />
