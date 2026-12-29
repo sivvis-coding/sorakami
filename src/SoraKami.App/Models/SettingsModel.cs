@@ -27,6 +27,7 @@ public sealed partial class SettingsModel(GameHub hub, Action<KnownGame> open, A
     {
         ReportsText = hub.Reports.Pending().Count is > 0 and var noted ? $"Ver los apuntados: {noted}" : "";
         GameBar.Look();
+        foreach (var what in new[] { nameof(Counts), nameof(CounterText) }) OnPropertyChanged(what); // it is changed from Game Bar too
     }
     /// <summary>As it is when the player comes in.</summary>
     public void StartOver() { Refresh(); (Choosing, AsksAge, AsksKey, Problems) = (false, false, false, ""); }

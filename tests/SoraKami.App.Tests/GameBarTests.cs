@@ -1,9 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using SoraKami.App.Models;
 using SoraKami.App.Views;
+using SoraKami.Games;
+using SoraKami.Performance;
 using SoraKami.Windows;
 
 namespace SoraKami.App.Tests;
@@ -17,17 +20,18 @@ public sealed class GameBarTests
         public GameBarPanel Panel { get; }
         public WidgetModel Model { get; }
         public List<(int Width, int Height, byte[] Picture)> Pictures { get; } = [];
-        public int Left, Came;
+        public int Left, Came, Opened;
         public Action? Coming;
         public bool Answers = true;
         private readonly Window _root = new() { WindowDecorations = WindowDecorations.None, Width = 640, Height = 480 };
 
         /// <param name="window">Painted in a window, which is seen, to compare.</param>
-        public Bar(bool game = true, bool window = false)
+        public Bar(bool game = true, bool window = false, bool claude = false)
         {
+            if (claude) SafeFile.Write(Path.Combine(S.Handheld.DataFolder, "assistant.json"), new AssistantChoice(Agreed: true));
             if (game) S.StartGame("Full");
             GameBarPanel? panel = null;
-            Model = new(S.Hub, S.Voice, a => Avalonia.Threading.Dispatcher.UIThread.Post(a), () => panel!.GoAway(), () => { });
+            Model = new(S.Hub, S.Voice, a => Avalonia.Threading.Dispatcher.UIThread.Post(a), () => panel!.GoAway(), () => Opened++);
             Panel = panel = new((w, h, p) => { Pictures.Add((w, h, p.ToArray())); return Task.CompletedTask; }, () =>
             {
                 _root.Show();
@@ -41,7 +45,12 @@ public sealed class GameBarTests
         public T Find<T>(Func<T, bool> which) where T : Control => Panel.Root!.GetVisualDescendants().OfType<T>().First(c => c.IsEffectivelyVisible && which(c));
         public Button Button(string says) => Find<Button>(b => b.Content as string == says);
         public object? Focused => (Panel.Root!.FocusManager!.GetFocusedElement() as Button)?.Content;
-        public void Touch(Control c) { var at = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value; Say(PanelSays.Tap, (int)at.X, (int)at.Y); }
+        public void Touch(Control c)
+        {
+            Point At() => c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value;
+            S.Until(() => Panel.Root!.InputHitTest(At()) is Visual hit && (hit == c || c.IsVisualAncestorOf(hit))); // what has just come is not there to be touched until it has been painted
+            Say(PanelSays.Tap, (int)At().X, (int)At().Y);
+        }
         private readonly List<Window> _others = [];
         /// <summary>In Xbox mode, with the two windows.</summary>
         /// <param name="late">Game Bar has no time to come. If not it has plenty, because the first picture is slow.</param>
@@ -67,12 +76,145 @@ public sealed class GameBarTests
         Assert.Equal((705, 1080, 705 * 1080 * 4), (width, height, picture.Length));
         Assert.All(Enumerable.Range(0, 705 * 1080).Where(i => i % 997 == 0), i => Assert.Equal(255, picture[i * 4 + 3])); // nothing of the game shows through
         Assert.True(picture.Chunk(4).Select(p => (p[0], p[1], p[2])).Distinct().Count() > 20);
-        Assert.Equal("Full", b.Find<TextBlock>(t => t.Classes.Contains("big")).Text);
+        b.Button("Abrir SoraKami");
         int sent = b.Pictures.Count;
         for (int i = 0; i < 5; i++) b.Look();
         Assert.Equal(sent, b.Pictures.Count);
         b.Press(Pad.Down);
         Assert.True(b.Pictures.Count > sent); // another button is lit
+    }
+
+    /// <summary>What is changed while playing is there without moving anything, in the size that the widget asks for.</summary>
+    [AvaloniaFact]
+    public void The_first_page_is_all_in_sight()
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 720, 516, 150); // 480 × 400, less the button for Claude
+        b.Say(PanelSays.Shown);
+        var page = b.Find<ScrollViewer>(_ => true);
+        Assert.True(page.Extent.Height <= page.Viewport.Height, $"{page.Extent.Height} in {page.Viewport.Height}");
+        foreach (var what in new[] { "Rendimiento", "Calidad", "30", "60", "Trofeos", "Voz", "Contador: no", "Abrir SoraKami" }) b.Button(what);
+        Assert.Equal("Rendimiento", b.Focused);
+        b.Press(Pad.Down, Pad.Down, Pad.Down);
+        Assert.Equal("Abrir SoraKami", b.Focused);
+    }
+
+    [AvaloniaFact]
+    public void B_goes_from_a_page_to_the_first_one_and_then_to_the_game()
+    {
+        using var b = new Bar();
+        b.Come();
+        b.Touch(b.Button("Trofeos"));
+        Assert.True(b.Model.OnTrophies);
+        b.Press(Pad.B);
+        Assert.Equal((true, 0), (b.Model.OnHome, b.Left));
+        b.Press(Pad.B);
+        Assert.Equal(1, b.Left);
+    }
+
+    /// <summary>What has been pressed to go to a page is not there any more, and what is near is for something else.</summary>
+    [AvaloniaTheory, InlineData("Trofeos", "Ya lo tengo"), InlineData("Voz", "Hablar")]
+    public void Each_page_starts_on_what_it_is_for(string page, string on)
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 720, 516, 150);
+        b.Say(PanelSays.Shown);
+        for (int i = 0; i < 10 && b.Focused as string != page; i++) b.Press(b.Focused as string == "Trofeos" ? Pad.Right : Pad.Down);
+        Assert.Equal(page, b.Focused);
+        b.Press(Pad.A);
+        Assert.Equal(on, b.Focused);
+        b.Press(Pad.B);
+        Assert.Equal("Rendimiento", b.Focused);
+    }
+
+    /// <summary>As with B: it does not go on by itself, and is not said over the game.</summary>
+    [AvaloniaFact]
+    public void Going_back_with_a_finger_stops_what_is_going_on()
+    {
+        using var b = new Bar(claude: true);
+        using var answer = new ManualResetEventSlim();
+        b.S.Handheld.Voice.Says = "¿Por qué va a tirones?";
+        b.S.Handheld.ClaudeWrites = _ => { answer.Wait(); return DemoHandheld.Answering("Por la gráfica."); };
+        b.Model.Assistant.Blink = TimeSpan.Zero; // or a quick test touches before its time
+        b.Come();
+        b.Touch(b.Button("Voz"));
+        b.Touch(b.Button("Hablar"));
+        b.S.Until(() => b.Model.Assistant.Thinking);
+        b.Look();
+        b.Touch(b.Button("Volver"));
+        Assert.Equal((false, true, 0), (b.Model.Assistant.Thinking, b.Model.OnAssistant, b.Left));
+        answer.Set();
+        b.S.Until(() => b.S.Handheld.Claudes == 0);
+        Assert.Empty(b.S.Handheld.Mouth.Said);
+        b.Look();
+        b.Touch(b.Button("Volver"));
+        Assert.True(b.Model.OnHome);
+    }
+
+    [AvaloniaFact]
+    public void What_is_wrong_is_said_there_and_can_be_read_whole()
+    {
+        using var b = new Bar();
+        b.S.Handheld.Allowed = Permission.Missing;
+        b.Say(PanelSays.Size, 720, 516, 150);
+        b.Say(PanelSays.Shown);
+        var fps = b.Model.Game!.Performance;
+        Assert.StartsWith("Me falta el permiso de Windows", fps.Short);
+        b.Find<TextBlock>(t => t.Text == fps.Short);
+        (b.S.Handheld.Allowed, b.S.Handheld.Deaf, b.S.Handheld.Screen, b.S.Handheld.Capable) = (Permission.Granted, true, ScreenMode.Window, 110);
+        b.S.Hub.SetPlan(b.Model.Game.Game, new(60));
+        b.S.Hub.PanelOpen = false;
+        b.S.Hub.Session!.Here();
+        foreach (var f in b.S.Handheld.Play(20)) b.S.Hub.Session.Add(f);
+        b.S.Settle(); b.Look();
+        Assert.Equal(("Este juego no hace caso al límite", $"{fps.Detail} {fps.ModeText}"), (fps.Headline, fps.Short)); // what is wrong does not take the place of what to press
+        b.Touch(b.Button("Ver más"));
+        Assert.Equal(fps.Short, b.Model.Toast);
+        b.Say(PanelSays.Hidden);
+        b.Say(PanelSays.Shown);
+        b.Button("Ver más");
+        Assert.Equal("Rendimiento", b.Focused); // nobody comes to press that one
+    }
+
+    /// <summary>It comes by itself, and somebody may be about to touch what is below.</summary>
+    [AvaloniaFact]
+    public void Putting_the_limit_back_moves_nothing()
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 720, 516, 150);
+        b.Say(PanelSays.Shown);
+        b.Touch(b.Button("60"));
+        double Place(string says) => b.Button(says).TranslatePoint(default, b.Panel.Root!)!.Value.Y;
+        var before = (Place("Rendimiento"), Place("Abrir SoraKami"));
+        b.S.Handheld.Amd.State = b.S.Handheld.Amd.State with { Cap = new(true, 1000) };
+        foreach (var f in b.S.Handheld.Play(20)) b.S.Hub.Session!.Add(f);
+        b.S.Settle(); b.Look();
+        var back = b.Button("Volver a ponerlo");
+        Assert.Equal(before, (Place("Rendimiento"), Place("Abrir SoraKami")));
+        b.Touch(back);
+        Assert.Equal(60, b.S.Hub.Session!.State.Cap);
+    }
+
+    /// <summary>The corner with the FPS goes and comes at once, and is remembered.</summary>
+    [AvaloniaFact]
+    public void The_counter_is_taken_off_from_there()
+    {
+        using var b = new Bar();
+        b.S.Hub.OverGame = new(Counter: true);
+        b.Come();
+        b.Touch(b.Button("Contador: sí"));
+        Assert.False(b.S.Hub.OverGame.Counter);
+        b.Touch(b.Button("Contador: no"));
+        Assert.True(b.S.Hub.OverGame.Counter);
+    }
+
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void SoraKami_is_one_press_away(bool touch)
+    {
+        using var b = new Bar();
+        b.Come();
+        if (touch) b.Touch(b.Button("Abrir SoraKami")); else b.Press(Pad.X);
+        Assert.Equal(1, b.Opened);
     }
 
     /// <summary>Whatever the size of the letters in Windows, it is what would be seen in a window.</summary>
@@ -146,15 +288,17 @@ public sealed class GameBarTests
         Assert.Null(b.S.Hub.Session!.State.Plan.Target);
         b.Touch(b.Button("60"));
         Assert.Equal(60, b.S.Hub.Session.State.Plan.Target);
+        b.Touch(b.Button("Trofeos"));
         b.Touch(b.Button("Volver"));
-        Assert.Equal(1, b.Left);
+        Assert.Equal((true, 0), (b.Model.OnHome, b.Left));
     }
 
     [AvaloniaFact]
     public void What_does_not_fit_is_reached_by_scrolling()
     {
         using var b = new Bar();
-        b.Come();
+        b.Say(PanelSays.Size, 480, 200, 100);
+        b.Say(PanelSays.Shown);
         var page = b.Panel.Root!.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible && s.Extent.Height > s.Viewport.Height + 1);
         b.Say(PanelSays.Scroll, 120);
         Assert.Equal(120, page.Offset.Y, 1.0);
@@ -168,7 +312,7 @@ public sealed class GameBarTests
         b.Say(PanelSays.Size, width, height, scale);
         b.Say(PanelSays.Shown);
         Assert.Equal((width, height), (b.Pictures[^1].Width, b.Pictures[^1].Height));
-        Assert.Equal(units, b.Panel.Root!.GetVisualDescendants().OfType<WidgetView>().Single().Bounds.Width, 1.5); // whole dots
+        Assert.Equal(units, b.Panel.Root!.GetVisualDescendants().OfType<BarView>().Single().Bounds.Width, 1.5); // whole dots
     }
 
     [AvaloniaTheory, InlineData(0, 0, 100), InlineData(-5, 900, 100), InlineData(30000, 900, 100), InlineData(700, 900, 0), InlineData(700, 900, -100)]

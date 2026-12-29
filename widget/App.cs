@@ -1,10 +1,12 @@
 using Microsoft.Gaming.XboxGameBar;
 using System.Diagnostics.CodeAnalysis;
 using Windows.ApplicationModel.Activation;
+using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 using WinRT;
 
 namespace SoraKami.Widget;
@@ -44,7 +46,8 @@ internal sealed partial class App : Application
         }
     }
 
-    private const string Help = "Gatillos: cambiar de pestaña. B: volver al juego.";
+    private const string Lost = "Toca aquí para usar el mando.";
+    private static readonly Size Fits = new(480, 400); // as in Package.appxmanifest
     private const string Off = "SoraKami no está encendido. Enciéndelo aquí, y el panel sale solo.";
     private const string NotThere = "No he podido encenderlo. Abre SoraKami en el escritorio, entra en «Ajustes» y pon «Abrirme desde Game Bar: sí».";
     private const string Old = "SoraKami no contesta. Si ya está abierto, actualízalo desde su biblioteca. Y en «Ajustes» tiene que poner «Abrirme desde Game Bar: sí».";
@@ -56,17 +59,22 @@ internal sealed partial class App : Application
         SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
         var panel = new Panel(() => _widget?.Visible ?? Window.Current.Visible);
         var told = new TextBlock { Text = "Buscando a SoraKami…", TextWrapping = TextWrapping.Wrap, FontSize = 18 };
-        bool there = false, asked = false;
-        var claude = new Button { Content = "Abrir Claude (botón Vista)", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(12, 8, 12, 8), IsTabStop = false };
+        bool there = false, asked = false, active = true;
+        var claude = new Button { Content = "Claude (botón Vista)", FontSize = 15, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(10, 0, 10, 8), IsTabStop = false };
         var turnOn = new Button { Content = "Encender SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
         var without = new StackPanel { Padding = new(20), Spacing = 16, Children = { told, turnOn } };
-        var note = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = Help };
+        // Over the panel, so that it does not move, and so that touching it presses nothing of what is under it.
+        var note = new Border
+        {
+            Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 27, 31, 36)), Padding = new(12), VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed,
+            Child = new TextBlock { FontSize = 18, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(global::Windows.UI.Colors.White), Text = Lost },
+        };
         var failed = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(12, 6, 12, 0), Visibility = Visibility.Collapsed, Text = NoClaude };
-        // Until it has been tried on the handheld: what gets here, to know why something does not answer.
-        var trial = new TextBlock { FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, // always one line, or it would move the panel
-            Margin = new(12, 2, 12, 0) };
-        void Tell(string key) => trial.Text = $"Prueba: {key}, {frame.ActualWidth:0} × {frame.ActualHeight:0}, {(_widget is not { } w ? "sin Game Bar" : w.CompactModeEnabled ? "modo compacto" : "modo normal")}";
-        frame.SizeChanged += (_, _) => Tell("sin pulsaciones");
+        // There is one place to be: the panel, or the button that turns it on. Without the focus there no button gets to it, so whatever takes it, it comes back.
+        void Hold() { Control on = there ? panel : turnOn; if (on.FocusState == FocusState.Unfocused) on.Focus(FocusState.Programmatic); }
+        note.Tapped += (_, _) => { active = true; note.Visibility = Visibility.Collapsed; Hold(); };
+        var mind = new DispatcherTimer { Interval = TimeSpan.FromSeconds(.5) };
+        mind.Tick += (_, _) => { Hold(); note.Visibility = there && !active ? Visibility.Visible : Visibility.Collapsed; };
 
         async Task<bool> Open(string link)
         {
@@ -91,43 +99,54 @@ internal sealed partial class App : Application
         {
             bool before = there;
             there = now;
-            (panel.Opacity, note.Visibility) = (now ? 1 : 0, now ? Visibility.Visible : Visibility.Collapsed);
+            panel.Opacity = now ? 1 : 0;
             without.Visibility = now ? Visibility.Collapsed : Visibility.Visible;
+            Hold(); // what had it has just gone
             if (now) return;
             if (why.Length > 0) told.Text = why;
             else if (before || !asked && told.Text.StartsWith("Buscando")) told.Text = Off;
-            if (before) turnOn.Focus(FocusState.Programmatic);
         };
         if (_widget is { } bar)
         {
             bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, panel.Beat);
             bar.RequestedThemeChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, () => frame.RequestedTheme = bar.RequestedTheme);
         }
-        Window.Current.Closed += (_, _) => panel.Close(); // there is room for one
+        Window.Current.Closed += (_, _) => { mind.Stop(); panel.Close(); }; // there is room for one
         Window.Current.Activated += (_, e) =>
         {
-            if (e.WindowActivationState == global::Windows.UI.Core.CoreWindowActivationState.Deactivated) panel.Left();
-            else if (there) panel.Focus(FocusState.Programmatic);
+            active = e.WindowActivationState != global::Windows.UI.Core.CoreWindowActivationState.Deactivated;
+            if (active) Hold(); else panel.Left();
         };
 
         panel.Opacity = 0;
-        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
-        Grid.SetRow(note, 1);
-        Grid.SetRow(failed, 2);
-        Grid.SetRow(trial, 3);
-        Grid.SetRow(claude, 4);
-        foreach (var part in new UIElement[] { panel, without, note, failed, trial, claude }) all.Children.Add(part);
+        var all = new Grid { RowDefinitions = { new() { Height = new(1, GridUnitType.Star) }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+        Grid.SetRow(failed, 1);
+        Grid.SetRow(claude, 2);
+        foreach (var part in new UIElement[] { panel, note, without, failed, claude }) all.Children.Add(part);
         // Whatever has the focus, and also when there is no panel: in Xbox mode there is no other way to Claude.
-        all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
+        // Before anybody else, or Windows moves the focus with the directions.
+        all.PreviewKeyDown += (_, e) =>
         {
-            Tell($"{e.OriginalKey}");
-            if (e.OriginalKey != VirtualKey.GamepadView) return;
+            active = true; // whatever Windows has said
+            if (e.OriginalKey != VirtualKey.GamepadView) { if (there) panel.Press(e); return; }
             e.Handled = true;
             if (!e.KeyStatus.WasKeyDown) OpenClaude();
-        }), handledEventsToo: true);
+        };
         frame.Content = all;
         Window.Current.Content = frame;
         Window.Current.Activate();
-        if (_widget is not null) turnOn.Loaded += (_, _) => turnOn.Focus(FocusState.Programmatic);
+        mind.Start();
+        if (_widget is not { } sized) return;
+        // Game Bar remembers the size of the version before. Only once: the player may want another.
+        panel.Loaded += async (_, _) =>
+        {
+            try
+            {
+                var kept = global::Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+                string fits = $"{Fits.Width}x{Fits.Height}";
+                if (kept["size"] as string != fits && await sized.TryResizeWindowAsync(Fits)) kept["size"] = fits;
+            }
+            catch (Exception) { } // then it is as big as it was
+        };
     }
 }

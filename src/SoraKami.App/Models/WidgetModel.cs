@@ -14,9 +14,9 @@ public sealed partial class WidgetModel : ObservableObject
     private readonly Action _hide, _openApp;
     private int _heard;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGame), nameof(Name), nameof(BackText), nameof(OnPerformance), nameof(OnTrophies))] public partial GameModel? Game { get; private set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGame), nameof(Name), nameof(BackText), nameof(OnPerformance), nameof(OnTrophies), nameof(OnHome))] public partial GameModel? Game { get; private set; }
     [ObservableProperty] public partial string Toast { get; private set; } = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(OnPerformance), nameof(OnTrophies), nameof(OnAssistant))] public partial int Tab { get; private set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(OnPerformance), nameof(OnTrophies), nameof(OnAssistant), nameof(OnHome))] public partial int Tab { get; private set; }
     public bool HasGame => Game is not null;
     /// <summary>Where the player is, or null if that is only here.</summary>
     public Place? Place => OnPerformance || OnTrophies ? new(OnTrophies, Game!.Trophies.Selected?.Id) : null;
@@ -31,6 +31,8 @@ public sealed partial class WidgetModel : ObservableObject
     public bool OnPerformance => HasGame && Tab == 0;
     public bool OnTrophies => HasGame && Tab == 1;
     public bool OnAssistant => Tab == 2;
+    /// <summary>Inside Game Bar, where the other two are opened from.</summary>
+    public bool OnHome => !OnTrophies && !OnAssistant;
     /// <summary>The whole panel is for listening, until there are words or the player leaves it.</summary>
     [ObservableProperty] public partial bool Hearing { get; private set; }
     public ListenModel Voice { get; }
@@ -46,6 +48,7 @@ public sealed partial class WidgetModel : ObservableObject
         hub.Marked += id => onScreen(() => { if (Game?.Game.Profile.Id == id) Game.Trophies.CatchUp(); });
         // Over a game that asks before it closes, nobody sees the whole window, where this is said too.
         hub.Message += m => onScreen(() => { if (Shown && hub.Restarting) Toast = m.Text; });
+        hub.OverGameChanged += () => onScreen(() => { OnPropertyChanged(nameof(Counts)); OnPropertyChanged(nameof(CounterText)); });
         hub.ActiveChanged += () => onScreen(() =>
         {
             if (!Shown) return;
@@ -62,9 +65,11 @@ public sealed partial class WidgetModel : ObservableObject
         Refresh();
         _news = Assistant.Judge();
         if (_news) Tab = 2;
+        _straight = _news;
     }
     /// <summary>It has come to say whether the last change has helped, which is only said once.</summary>
     private bool _news;
+    private bool _straight; // they have come for this page, and from it they go back to the game
     public void Disappear() { Shown = false; Hides(false); Game = null; Away(); }
     /// <summary>The game has gone because the panel has come: it is in exclusive full screen, where nothing can be over it.</summary>
     public void PutAway()
@@ -95,6 +100,7 @@ public sealed partial class WidgetModel : ObservableObject
     [RelayCommand]
     private void Pick(string tab)
     {
+        _straight = false;
         Tab = int.Parse(tab);
         if (Tab == 0) Game?.Performance.Refresh(); // it may have been changed by talking
         if (Tab == 1) _ = Game?.Trophies.Load();
@@ -105,7 +111,7 @@ public sealed partial class WidgetModel : ObservableObject
     public void TalkNow()
     {
         if (Hearing) { Voice.PressFirst(); return; }
-        Tab = 2;
+        (_straight, Tab) = (true, 2);
         _ = Assistant.TalkNow();
     }
 
@@ -160,5 +166,22 @@ public sealed partial class WidgetModel : ObservableObject
     [RelayCommand] private void Next() => Game?.Trophies.Move(1);
     [RelayCommand] private void Previous() => Game?.Trophies.Move(-1);
     [RelayCommand] private void Hide() => _hide();
+    /// <summary>Inside Game Bar: gives up what is going on, or goes from a page to the first one, or from there to the game.</summary>
+    [RelayCommand]
+    private void GoBack()
+    {
+        if (Back()) return;
+        if (OnHome || _straight) _hide(); else Pick("0");
+    }
+
+    public bool Counts => _hub.OverGame.Counter;
+    public string CounterText => $"Contador: {(Counts ? "sí" : "no")}";
+    [RelayCommand]
+    private void ToggleCounter()
+    {
+        try { _hub.OverGame = _hub.OverGame with { Counter = !Counts }; }
+        catch (Exception e) when (Trouble.Expected(e)) { Say(Trouble.Text(e)); return; }
+        if (Counts && PerformanceModel.NotAllowed(_hub.Handheld.Permission()) is { } why) Say(why);
+    }
     [RelayCommand] private void OpenApp() => _openApp();
 }

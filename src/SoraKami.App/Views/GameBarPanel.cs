@@ -14,7 +14,7 @@ using SoraKami.Windows;
 namespace SoraKami.App.Views;
 
 /// <summary>
-/// The same panel, inside Game Bar: in Xbox mode a window of ours hides the game, and what is in there does not. Here it is painted where
+/// The panel inside Game Bar, on one page: in Xbox mode a window of ours hides the game, and what is in there does not. Here it is painted where
 /// nobody sees it, the widget shows the pictures, and what is pressed there arrives through <see cref="Say"/>.
 /// </summary>
 public sealed class GameBarPanel : IPadPlace
@@ -34,7 +34,7 @@ public sealed class GameBarPanel : IPadPlace
     private RenderTargetBitmap? _picture;
     private byte[] _last = [], _now = [];
     private readonly LayoutTransformControl _size = new();
-    private WidgetView? _view;
+    private BarView? _view;
     private bool _sent; // and the widget has yet to say that it has it
     private TimeSpan? _left;
 
@@ -106,7 +106,11 @@ public sealed class GameBarPanel : IPadPlace
         XYFocus.SetNavigationModes(_root, XYFocusNavigationModes.Enabled);
         (_root.DataContext, _root.Content, _size.Child) = (Model, _size, _view = new() { IsVisible = IsShown });
         _keys = new(_root, this);
-        Model.PropertyChanged += (_, c) => { if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null; };
+        Model.PropertyChanged += (_, c) =>
+        {
+            if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null;
+            if (c.PropertyName == nameof(Model.Tab)) _keys.StartOver(); // another page, and what was pressed to come has gone
+        };
     }
 
     private void Come()
@@ -170,6 +174,7 @@ public sealed class GameBarPanel : IPadPlace
     }
 
     bool IPadPlace.ChangeTab(int by) => Model.MoveTab(by);
-    bool IPadPlace.Back() { if (!Model.Back()) GoAway(); return true; }
+    bool IPadPlace.Back() { Model.GoBackCommand.Execute(null); return true; }
+    void IPadPlace.Play() { if (!Model.Hearing) Model.OpenAppCommand.Execute(null); }
     void IPadPlace.Talk() => Model.NoteCommand.Execute(null);
 }

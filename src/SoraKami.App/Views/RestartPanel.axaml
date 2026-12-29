@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:SoraKami.App.Models" x:Class="SoraKami.App.Views.RestartPanel" x:DataType="m:PerformanceModel">
+  <!-- Asked before the game is closed to change it. -->
+  <Border Classes="card notice">
+    <StackPanel Spacing="10">
+      <TextBlock Text="Cierro el juego, lo cambio y lo abro otra vez. ¿Has guardado la partida? Lo que no, se pierde." />
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Button Classes="fill" Content="Ahora no" Command="{Binding LeaveRestartCommand}" />
+        <Button Grid.Column="1" Classes="main fill" Content="Sí, reiniciar" Command="{Binding RestartCommand}" />
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

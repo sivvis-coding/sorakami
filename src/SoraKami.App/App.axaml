@@ -64,6 +64,7 @@
     <Style Selector="Border.group Button"><Setter Property="MinHeight" Value="42" /><Setter Property="Padding" Value="14,6" /></Style>
     <Style Selector="Border.group Button:not(.chosen)"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
     <Style Selector="Border.group Button /template/ ContentPresenter"><Setter Property="BoxShadow" Value="0 0 0 0 Transparent" /></Style>
+    <Style Selector="Button.tight"><Setter Property="Padding" Value="6" /></Style>
     <Style Selector="Button:focus /template/ ContentPresenter"><Setter Property="BoxShadow" Value="{DynamicResource Halo}" /></Style>
     <Style Selector="Button:pressed /template/ ContentPresenter"><Setter Property="RenderTransform" Value="scale(0.97)" /></Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.6" /></Style>
