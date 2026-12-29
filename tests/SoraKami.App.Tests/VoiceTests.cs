@@ -247,7 +247,7 @@ public class VoiceTests
         Assert.Equal(1, wanted);
         s.Main.Shown = true;
         s.Press(Pad.B);
-        Assert.Equal("1 fallo apuntado", s.Main.Library.Waiting); // and it can be reached from there
+        Assert.Equal("1 cosa apuntada", s.Main.Library.Waiting); // and it can be reached from there
         s.Main.Settings.OpenReportsCommand.Execute(null);
         Assert.IsType<ReportsModel>(s.Main.Screen);
     }

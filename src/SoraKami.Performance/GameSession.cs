@@ -101,8 +101,6 @@ public sealed class GameSession
         _opening = WindowsToOpen;
         SetPlan(_plan, back: true);
     }
-    private const int WindowsToOpen = 2;
-    private int _opening; // windows left in which the game has just been opened
 
     /// <summary>How many times the options of the driver, apart from the limit, have been sent. What was read of them before is old.</summary>
     public int Sent { get; private set; }
@@ -116,7 +114,9 @@ public sealed class GameSession
             if (_ended) return;
             bool same = !limit && plan.Target == _plan.Target && plan.Auto == _plan.Auto;
             if (!limit && plan == _plan) _again++; // it was not as the plan says, so neither is what was measured
-            if (limit || !Insist()) NoticeOthers(); // nobody has looked since the panel is open
+            // Nobody has looked since the panel is open. What is sent now goes over what somebody has turned on meanwhile, so they are told.
+            var (lost, was) = (back ? new() : Lost().WhereSame(_plan, plan), _limiter);
+            if (limit || !Insist()) NoticeOthers();
             bool theirs = _limiter == Limiter.Another, given = _given is { } old && old.Target == plan.Target;
             if (!same) _keeper = new(plan.Target, _refreshHz);
             if (!same && !back) _given = limit ? null : theirs ? _plan : given ? null : _given;
@@ -127,6 +127,8 @@ public sealed class GameSession
             _over = 0;
             _escapes &= same;
             Coming(); // the panel is in front, or the game has just been opened
+            // They have yet to go back to the game, where a program may do it once more: this is not the time that it is sent for coming.
+            if (lost != new DriverState()) (_message, _doubted, _elsewhere) = (SentAgain(was), _doubted || _elsewhere, false);
             _back |= back;
             Apply(plan.Driver ?? new(), _back, asked: limit);
             try { _scaled = _driver?.Read().Rsr?.On ?? _scaled; }
@@ -156,10 +158,14 @@ public sealed class GameSession
         lock (_lock)
         {
             if (_ended || refreshHz == _refreshHz) return;
+            var (lost, was) = (Lost(), _limiter); // before the limit is let go, and what is written down of the rest with it
             NoticeOthers(); // without permission to measure nobody else looks
             (_refreshHz, _keeper) = (refreshHz, new(_plan.Target, refreshHz));
-            if (_plan.Target is not null && _limiter == Limiter.Us) Apply(new());
+            bool again = lost != new DriverState();
+            if (again) _message = SentAgain(was);
+            if (again || _plan.Target is not null && _limiter == Limiter.Us) Apply(Again(lost));
             Save(again: true);
+            if (again) Tell(FrameStats.Empty); // what was measured was with other options
         }
     }
 
@@ -195,7 +201,7 @@ public sealed class GameSession
             if (fair && _plan.Auto && _limiter == Limiter.Us && _driver is not null && _keeper.Observe(stats) is { Action: not KeeperAction.None } move)
             {
                 _message = move.Reason;
-                Apply(new());
+                Apply(Again(Lost())); // what is sent now would be all that is ours
                 Save(again: true);
                 _over = 0; // it was measured with the limit before
             }
@@ -293,7 +299,9 @@ public sealed class GameSession
             _windows.Clear();
             Coming();
             if (panel) { Return(); return; }
-            if (++_gone != LooksToLend || _watts is null) return;
+            if (++_gone != LooksToLend) return;
+            _elsewhere = true;
+            if (_watts is null) return;
             GiveBack(); // what they have gone to may need them
             State = State with { Watts = null, Found = false };
         }
@@ -312,6 +320,9 @@ public sealed class GameSession
         }
     }
     private bool _covered;
+
+    /// <summary>The panel has just come, and nobody will look until later.</summary>
+    public void Cover() { lock (_lock) _covered = true; }
 
     // A notice may take the front for a moment, and the watts are not worth moving for that.
     private const int LooksToLend = 2;
@@ -360,7 +371,7 @@ public sealed class GameSession
     private const int LooksToPause = 3;
     private bool Paused => _quiet >= LooksToPause;
 
-    private void Coming() => (_coming, _insisted) = (2, false);
+    private void Coming() => (_coming, _insisted, _resent) = (2, false, false);
 
     /// <summary>How it goes now. What was measured with another plan or another limit says less about this one, but more than a few seconds.</summary>
     public FrameStats Going => WithThis is { Seconds: >= 60 } enough ? enough : Overall;
@@ -403,7 +414,7 @@ public sealed class GameSession
                 now = now with { Driver = now.Driver.Or(then.Driver) }; // what the driver does not let us read is as it was, as far as we know
             }
             (_machine, _scaled) = (now, now.Driver.Scales);
-            if (_driver is not null) _still = _plan.Without(_driver.Theirs(now.Driver));
+            if (_driver is not null) _still = _plan.Without(Theirs(now.Driver));
         }
         catch (DriverException) { } // as far as we know, it is as it was
     }
@@ -474,34 +485,83 @@ public sealed class GameSession
         return true;
     }
 
-    // The same with the options, but only as the game opens: later somebody may well have wanted them as they were.
+    // The same with the options as the game opens, and later with those that have to be off: the profiles of other programs may turn them on
+    // minutes after that. The player may have too, but for that they go somewhere else: then they are told, and the second time it stays.
+    // Without going anywhere, as with a shortcut, nobody can tell them from a profile, which may well do it more than once.
     private bool InsistOnOptions()
     {
-        if (_opening == 0) return false;
-        _opening--;
-        if (_driver is null || _plan.Driver is not { } wanted) return false;
-        DriverState back;
-        try { back = wanted.Only(_driver.PutBack(_driver.Read())); }
-        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { return false; }
-        if (back == new DriverState()) return false;
+        // Whoever changes the limit may have changed the rest too, and with the limit goes what is written down of it.
+        if (_coming == 0 && ++_unseen < WindowsToSee && !LimitChanged()) return false;
+        bool opening = _opening > 0;
+        if (opening) _opening--;
+        _unseen = 0;
+        var (lost, was) = (Lost(opening), _limiter);
+        if (lost == new DriverState()) return false;
         if (!Insist()) NoticeOthers(); // the limit goes with them, and must not go over the one of somebody else
-        (_opening, _message) = (0, "Otro programa ha cambiado los ajustes de AMD al abrir el juego. Los he puesto otra vez como los tienes aquí.");
-        Apply(back);
+        _message = SentAgain(was);
+        Apply(Again(lost));
         return true;
+    }
+    /// <param name="was">If the limit has gone with them, that is what there is to tell first: it does not come back.</param>
+    private string SentAgain(Limiter was) => was != Limiter.Another && _limiter == Limiter.Another ? $"{NotOurs} Lo demás de AMD lo he puesto otra vez como lo tienes aquí."
+        : "Otro programa ha cambiado los ajustes de AMD. Los he puesto otra vez como los tienes aquí. Si has sido tú, hazlo desde AMD Software: a la segunda vez los dejo así.";
+    private string NotOurs => "Otro programa ha cambiado el límite de FPS, quizá AMD Software o Armoury Crate. Dejo de ajustarlo. " + (_plan.Target is null ? "Si lo quieres de vuelta, elige los FPS otra vez." : "Si lo quieres de vuelta, pulsa «Volver a ponerlo» en la pestaña de los FPS.");
+    private const int WindowsToOpen = 2, WindowsToSee = PerMinute / 2; // reading them all takes a while
+    private int _opening; // windows left in which the game has just been opened
+    private int _unseen;
+    private bool _resent; // since they came
+    private bool _elsewhere; // they have been somewhere else, and the options have not been seen as they should be since
+    private bool _doubted; // sent again after that, once
+
+    private DriverState Again(DriverState lost)
+    {
+        if (lost != new DriverState()) (_resent, _doubted) = (true, _doubted || _elsewhere);
+        return lost;
+    }
+
+    /// <summary>What the plan says of the driver and is again as it was before the first change, unless it has to stay so.</summary>
+    private DriverState Lost(bool opening = false)
+    {
+        return Try(() =>
+        {
+            if (_driver is null || _plan.Driver is null) return new();
+            var back = PutBack(_driver.Read(), opening);
+            if (back == new DriverState()) _elsewhere = false;
+            return LeaveIt ? new() : back;
+        });
+    }
+    private static DriverState Try(Func<DriverState> read)
+    {
+        try { return read(); }
+        catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { return new(); }
+    }
+    private bool LeaveIt => _resent || _elsewhere && _doubted;
+    private DriverState PutBack(DriverState now, bool all = false) =>
+        _plan.Driver is { } wanted ? wanted.Only(_driver!.PutBack(now)).Where(of => all || of(wanted) is { On: false }) : new();
+
+    /// <summary>What of the driver somebody else has changed, and is what the player wants now. What a program has turned on again is not.</summary>
+    public DriverState Theirs(DriverState now)
+    {
+        lock (_lock)
+        {
+            if (_driver is null) return new();
+            var back = LeaveIt ? new() : PutBack(now);
+            return _driver.Theirs(now).Where(of => of(back) is null);
+        }
     }
 
     // Two programs setting the same limit would fight for ever. The other one wins, and the player is told.
     private void NoticeOthers()
     {
-        if (_driver is null || _limiter == Limiter.Another) return;
+        if (!LimitChanged()) return;
         try
         {
-            if (_driver.Theirs(new(Cap: _driver.ReadCap())).Cap is null) return;
             _limiter = Limiter.Another;
-            _driver.Write(new()); // from now on it is not ours, even if they end up with the same
+            _driver!.Write(new()); // from now on it is not ours, even if they end up with the same
         }
         catch (Exception e) when (e is DriverException or IOException or UnauthorizedAccessException) { }
     }
+    private bool LimitChanged() => _limiter != Limiter.Another && Try(() => _driver?.Theirs(new(Cap: _driver.ReadCap())) ?? new()).Cap is not null;
 
     /// <summary>These options, and the limit while it is ours.</summary>
     /// <param name="asked">The player has just chosen it.</param>
@@ -528,7 +588,7 @@ public sealed class GameSession
         var why = _limiter switch
         {
             Limiter.Another when _plan is { Target: null, Free: false } => Theirs() is null ? "" : "Ya tenías puesto un límite de FPS fuera de SoraKami y lo respeto. Si quieres otro, o ninguno, elígelo aquí.",
-            Limiter.Another => "Otro programa ha cambiado el límite de FPS, quizá AMD Software o Armoury Crate. Dejo de ajustarlo. " + (_plan.Target is null ? "Si lo quieres de vuelta, elige los FPS otra vez." : "Si lo quieres de vuelta, pulsa «Volver a ponerlo» en la pestaña de los FPS."),
+            Limiter.Another => NotOurs,
             Limiter.Nobody => _failed!,
             _ => "",
         };

@@ -178,6 +178,8 @@ public class ScreenTests
         Same("Tu límite de 60 no está puesto");
         fps.PutBackCommand.Execute(null);
         (s.Handheld.Deaf, s.Handheld.Screen, s.Handheld.Capable) = (true, ScreenMode.Window, 110);
+        s.Hub.PanelOpen = false; // with it over the game nobody could say that
+        s.Hub.Session!.Here();
         Play(20);
         Same("Este juego no hace caso al límite");
         Assert.True(whole.IsVisible || width != 0);
@@ -357,7 +359,8 @@ public class ScreenTests
         var tab = s.Game.Performance;
         string[] InSight() => [.. s.Window!.GetVisualDescendants().OfType<PerformanceView>().Single().GetVisualDescendants().OfType<Button>()
             .Where(b => b.IsEffectivelyVisible && b.TemplatedParent is null).Select(b => Avalonia.Automation.AutomationProperties.GetName(b) ?? $"{b.Content}")];
-        Assert.Equal(["Rendimiento", "Calidad", "Más opciones"], InSight());
+        string[] always = ["Rendimiento", "Calidad", "30 FPS", "40 FPS", "60 FPS", "120 FPS", "Más opciones"];
+        Assert.Equal(always, InSight());
         s.Shot("modes");
 
         s.Press(Pad.Right, Pad.A); // the first one is where the gamepad is
@@ -371,13 +374,115 @@ public class ScreenTests
         s.Shot("modes-performance");
         Assert.Equal((true, false, 120), (tab.IsPerformance, tab.IsQuality, s.Hub.PlanOf(s.Hub.Games[0]).Target));
         Assert.Contains("Shadows=Q_MEDIUM\nTextures=LOW", File.ReadAllText(s.SettingsPath));
-        Assert.Equal(["Rendimiento", "Calidad", "Más opciones", "Deshacer todo"], InSight());
+        Assert.Equal([.. always, "Deshacer todo"], InSight());
 
-        tab.PickCommand.Execute("40"); // by hand, so it is none of them any more
-        Assert.Equal((false, false), (tab.IsPerformance, tab.IsQuality));
+        tab.PlayCommand.Execute("Quality");
+        s.Hub.Tick();
+        tab.PickCommand.Execute("40"); // by hand, and its graphics are still there
+        Assert.Equal((true, true, "Calidad, a 40 FPS. Pulsa Calidad otra vez para volver a 60."), (tab.IsQuality, tab.Is40, tab.ModeText));
+        s.Settle();
+        s.Shot("modes-by-hand");
+        tab.PickCommand.Execute("free");
+        Assert.Equal((true, "Calidad, sin límite. Pulsa Calidad otra vez para volver a 60."), (tab.IsQuality, tab.ModeText));
+        tab.PickCommand.Execute("most");
+        Assert.Equal((true, true, true), (tab.IsQuality, tab.IsMost, tab.Auto));
+        var graphics = File.ReadAllText(s.SettingsPath);
+        tab.PlayCommand.Execute("Quality");
+        s.Hub.Tick();
+        Assert.Equal((true, true, graphics), (tab.IsQuality, tab.Is60, File.ReadAllText(s.SettingsPath)));
         tab.UndoCommand.Execute(null);
         s.Hub.Tick();
         Assert.Equal(AsItWas, File.ReadAllText(s.SettingsPath));
+    }
+
+    /// <summary>Picking 40 is not falling short, so the mode only brings its limit back.</summary>
+    [AvaloniaFact]
+    public void A_lower_limit_is_not_a_reason_to_take_more_graphics_away()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute("Performance");
+        s.Hub.Tick();
+        var graphics = File.ReadAllText(s.SettingsPath);
+        tab.PickCommand.Execute("40");
+        s.Hub.Log.Add(new("full", DateTimeOffset.Now, 10, 40, 40, FrameStats.Empty with { Frames = 5000, AvgFps = 40, CapableFps = 90 }, s.Handheld.Now([], null)));
+        tab.PlayCommand.Execute("Performance");
+        s.Hub.Tick();
+        Assert.Equal((true, true, graphics), (tab.IsPerformance, tab.IsMost, File.ReadAllText(s.SettingsPath)));
+    }
+
+    /// <summary>The first day with a game, and with it open.</summary>
+    [AvaloniaFact]
+    public void Picking_another_limit_does_not_forget_what_has_been_measured()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Hub.SetPlan(s.Hub.Games[0], new(60));
+        s.StartGame("Full");
+        s.Handheld.Capable = 90;
+        foreach (var f in s.Handheld.Play(200)) s.Hub.Session!.Add(f);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        Assert.Equal("Irá a unos 60 FPS.", tab.PaceText);
+        tab.PickCommand.Execute("40");
+        Assert.Equal("Irá a unos 40 FPS.", tab.PaceText);
+    }
+
+    [AvaloniaFact]
+    public void The_limit_of_another_program_is_not_what_the_game_holds()
+    {
+        using var s = new Stage([Pretty]);
+        s.Hub.SetPlan(s.Hub.Games[0], new(60, Auto: true));
+        s.StartGame("Full");
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Cap = new(true, 45) };
+        foreach (var f in s.Handheld.Play(12)) s.Hub.Session!.Add(f);
+        s.Show().Press(Pad.A);
+        Assert.Equal("Hay un límite de 45 FPS puesto fuera de SoraKami.", s.Game.Performance.PaceText);
+    }
+
+    /// <summary>The handheld may lower it to save battery.</summary>
+    [AvaloniaFact]
+    public void A_screen_that_shows_fewer_is_not_another_limit_that_the_player_has_picked()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute("Performance");
+        s.Hub.Tick();
+        s.Handheld.Hz = 60;
+        tab.Refresh();
+        Assert.Equal("Listo. Juega un rato y te digo cómo va.", tab.ModeText);
+        tab.PickCommand.Execute("40");
+        Assert.Equal("Rendimiento, a 40 FPS. Pulsa Rendimiento otra vez para volver a 60.", tab.ModeText);
+    }
+
+    [AvaloniaFact]
+    public void Before_playing_it_says_how_fast_it_will_go()
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute("Quality");
+        s.Hub.Tick();
+        Assert.Equal("Aún no sé a cuántos FPS irá.", tab.PaceText);
+        s.StartGame("Full");
+        s.Handheld.Capable = 48;
+        foreach (var f in s.Handheld.Play(400)) s.Hub.Session!.Add(f);
+        Assert.Equal("Automático lo ha bajado a 40: es lo que aguanta en esta zona.", tab.PaceText);
+        s.CloseGame();
+        s.Hub.Tick();
+        tab.Refresh();
+        Assert.Matches("^Da para unos (4[6-9]|50) FPS. Automático baja el límite a lo que aguante.$", tab.PaceText);
+        tab.PickCommand.Execute("40");
+        Assert.Equal("Irá a unos 40 FPS.", tab.PaceText);
+        tab.PlayCommand.Execute("Performance"); // with other graphics it has not been played
+        s.Hub.Tick();
+        tab.Refresh();
+        Assert.Equal("Aún no sé a cuántos FPS irá.", tab.PaceText);
     }
 
     [AvaloniaTheory]
@@ -423,6 +528,9 @@ public class ScreenTests
         tab.PlayCommand.Execute("Performance");
         Played(30);
         Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en bajo en su menú, si tiene esa opción. Ahora va a 30 FPS.", tab.ModeText);
+        tab.PickCommand.Execute("40");
+        Played(40); // it is what they have asked for
+        Assert.Equal("No sé cambiar los gráficos de este juego: ponlos en medio en su menú, si tiene esa opción. Ahora va a 40 FPS.", tab.ModeText);
     }
 
     /// <summary>As Xbox mode does with whatever comes to the front, 15 to 31 ms after it.</summary>

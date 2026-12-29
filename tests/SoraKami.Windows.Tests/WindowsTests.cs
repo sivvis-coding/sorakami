@@ -184,19 +184,25 @@ public class FrontWindowTests
         try
         {
             var there = FrontWindow.Middle(window);
-            Assert.False(FrontWindow.IsPutAway(window));
+            Assert.Equal((false, false, false), (FrontWindow.IsPutAway(window), FrontWindow.IsHidden(window), FrontWindow.IsShell(window)));
             FrontWindow.Unfold(window);
             Attend();
             Assert.Equal((false, there), (FrontWindow.IsPutAway(window), FrontWindow.Middle(window)));
 
+            const uint Cloak = 13;
+            Assert.Equal(0, DwmSetWindowAttribute(window, Cloak, 1, 4)); // as Windows does with the game in Xbox mode
+            Assert.Equal((false, true), (FrontWindow.IsPutAway(window), FrontWindow.IsHidden(window)));
+            DwmSetWindowAttribute(window, Cloak, 0, 4);
+            Assert.False(FrontWindow.IsHidden(window));
+
             ShowWindow(window, Fold);
-            Assert.True(FrontWindow.IsPutAway(window));
+            Assert.Equal((true, true), (FrontWindow.IsPutAway(window), FrontWindow.IsHidden(window)));
             FrontWindow.Unfold(window);
             for (int i = 0; i < 100 && FrontWindow.IsPutAway(window); i++) { Attend(); Thread.Sleep(5); }
             Assert.Equal((false, there), (FrontWindow.IsPutAway(window), FrontWindow.Middle(window)));
         }
         finally { DestroyWindow(window); }
-        Assert.False(FrontWindow.IsPutAway(0));
+        Assert.Equal((false, false, true), (FrontWindow.IsPutAway(0), FrontWindow.IsHidden(0), FrontWindow.IsShell(FindWindowW("Shell_TrayWnd", null))));
         FrontWindow.GiveBack(0); // called from nowhere
 
         static void Attend() => PeekMessageW(new byte[64], 0, 0, 0, Remove);
@@ -226,6 +232,8 @@ public class FrontWindowTests
         }
         finally { UnregisterHotKey(0, Mine); }
     }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint window, uint what, in int value, uint size);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern nint FindWindowW(string kind, string? name);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(nint window, int id, uint with, uint key);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint window, int id);
 

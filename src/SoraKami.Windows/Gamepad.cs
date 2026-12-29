@@ -15,7 +15,8 @@ public sealed partial class Gamepad
         (Pad.Up, 0x0001), (Pad.Down, 0x0002), (Pad.Left, 0x0004), (Pad.Right, 0x0008), (Pad.Menu, 0x0010), (Pad.View, 0x0020),
         (Pad.LB, 0x0100), (Pad.RB, 0x0200), (Pad.A, 0x1000), (Pad.B, 0x2000), (Pad.X, 0x4000), (Pad.Y, 0x8000),
     ];
-    private const short StickThreshold = 18000, StickRest = 8000;
+    internal const short StickThreshold = 18000;
+    private const short StickRest = 8000;
     private const int FirstRepeatMs = 400, NextRepeatMs = 110;
 
     private readonly Dictionary<Pad, long> _next = [];
@@ -29,6 +30,13 @@ public sealed partial class Gamepad
     public IReadOnlyList<Pad> Poll()
     {
         return Pressed(Held(), Environment.TickCount64);
+    }
+
+    /// <summary>The same, when somebody else has looked at what is down.</summary>
+    public IReadOnlyList<Pad> Poll(ushort held)
+    {
+        Scroll = 0;
+        return Pressed(held, Environment.TickCount64);
     }
 
     /// <summary>Everything that is down right now, in any gamepad. The left stick counts as directions.</summary>

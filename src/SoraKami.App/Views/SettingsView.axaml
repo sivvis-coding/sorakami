@@ -91,7 +91,7 @@
           </StackPanel>
         </StackPanel></Border>
         <Border Classes="card" IsVisible="{Binding ReportsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><StackPanel Spacing="12">
-          <TextBlock Classes="title" Text="Fallos apuntados" />
+          <TextBlock Classes="title" Text="Fallos y sugerencias" />
           <Button Content="{Binding ReportsText}" Command="{Binding OpenReportsCommand}" />
         </StackPanel></Border>
         <Border Classes="card"><StackPanel Spacing="12">

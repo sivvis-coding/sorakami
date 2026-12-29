@@ -66,6 +66,7 @@ public sealed class DemoHandheld : IHandheld
     /// <summary>It plays by itself, a second each second. If not, only what <see cref="Play"/> gives counts, however slow the machine is.</summary>
     public bool ByItself { get; init; }
     public bool OnBattery { get; set; }
+    public string PowerMode { get; set; } = "Mejor rendimiento";
     public bool HasBattery { get; set; } = true;
 
     private readonly bool _ownFolder;
@@ -128,11 +129,12 @@ public sealed class DemoHandheld : IHandheld
     public Func<int, Task<byte[]?>> Pictures { get; set; } = _ => Task.FromResult<byte[]?>(null);
     public Task<byte[]?> Picture(int appId) => Pictures(appId);
     public (bool Open, Program? Front) Look(int process) => (Running.Any(p => p.Id == process), Running.LastOrDefault(p => p.InFront));
-    public Conditions Now(IReadOnlyList<string> mods, string? gameBuild) => new(OnBattery, "Mejor rendimiento", "demo", 1, false, 8000, Amd.State, [], mods, gameBuild);
+    public Conditions Now(IReadOnlyList<string> mods, string? gameBuild) => new(OnBattery, PowerMode, "demo", 1, false, 8000, Amd.State, [], mods, gameBuild);
     /// <summary>Programs that are open and help the game, or get in its way.</summary>
     public List<string> Helping { get; } = [];
     public IReadOnlyList<string> Helpers() => Helping;
-    public int RefreshHz() => 120;
+    public int Hz { get; set; } = 120;
+    public int RefreshHz() => Hz;
     public Permission Permission() => Allowed;
     public Task<bool> Grant() { Allowed = Windows.Permission.NeedsSignOut; return Task.FromResult(true); }
     public string? Resolve(string path, string? gameFolder) => Path.Combine(DataFolder, "pretend", path.Replace("%", ""));

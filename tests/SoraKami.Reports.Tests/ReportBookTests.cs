@@ -75,7 +75,14 @@ public sealed class ReportBookTests : InFolder
     public void Nothing_in_the_facts_is_read_as_a_sign_by_GitHub()
     {
         var body = new Report("1", default, "No va.", ["Juego: ``` @alguien #1"]).Body;
-        Assert.Equal("No va.\n\n```text\nJuego: ''' @alguien #1\n```\n\n<!-- omnikami:1 -->\n", body);
+        Assert.Equal("No va.\n\n```text\nTipo: fallo\nJuego: ''' @alguien #1\n```\n\n<!-- omnikami:1 -->\n", body);
+    }
+
+    [Fact]
+    public void An_idea_is_not_a_fault_and_it_says_so()
+    {
+        _book.Add("Un modo noche.", [], ReportKind.Idea);
+        Assert.Equal((ReportKind.Idea, "Tipo: sugerencia"), Assert.Single(_book.Pending()) is var idea ? (idea.Kind, idea.Lines[0]) : default);
     }
 
     [Fact]

@@ -23,6 +23,15 @@ public class OrdersTests
     public void Everything_can_go_back(string heard) => Assert.Equal(new Order.Undo(), Orders.Understand(heard));
 
     [Theory]
+    [InlineData("Reinicia el juego.")] [InlineData("Reinícialo.")] [InlineData("Oye, reinicia el juego, por favor.")] [InlineData("Reinicia el jugo.")] [InlineData("Cierra el juego y vuelve a abrirlo.")]
+    public void The_game_can_be_opened_again(string heard) => Assert.Equal(new Order.Restart(), Orders.Understand(heard));
+
+    [Theory]
+    [InlineData("No reinicies el juego.")] [InlineData("Se reinicia el juego.")] [InlineData("Me reinicia el juego.")] [InlineData("Inicia el juego.")] [InlineData("Reinicia la consola.")]
+    [InlineData("¿Reinicio el juego?")] [InlineData("Cierra el juego.")] [InlineData("Reinicia el driver.")] [InlineData("Reinicia el PC.")]
+    public void Closing_it_needs_those_words(string heard) => Assert.Null(Orders.Understand(heard));
+
+    [Theory]
     [InlineData("Va tirones.", Symptom.Stutter)] [InlineData("Me va al tirones.", Symptom.Stutter)] [InlineData("Me va mal.", Symptom.Stutter)] [InlineData("Quiero más fluidez.", Symptom.Stutter)]
     [InlineData("Me va mal, quiero más fluidez.", Symptom.Stutter)] [InlineData("No va fluido.", Symptom.Stutter)] [InlineData("Oye, el juego va mal.", Symptom.Stutter)] [InlineData("Quiero más FPS.", Symptom.Stutter)] [InlineData("Está borroso.", Symptom.Blurry)] [InlineData("Se ve borroso.", Symptom.Blurry)] [InlineData("Se ve mal.", Symptom.Blurry)]
     public void It_may_be_what_bothers_the_player(string heard, Symptom symptom) => Assert.Equal(new Order.Help(symptom), Orders.Understand(heard));

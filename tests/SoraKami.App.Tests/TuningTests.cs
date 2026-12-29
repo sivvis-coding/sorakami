@@ -45,7 +45,8 @@ public class TuningTests
     private static void Say(Stage s, string words)
     {
         s.Handheld.Voice.Says = words;
-        if (It(s).Main.Text == "Aplicar") Press(s, "No");
+        if (It(s).Main.Text is "Aplicar" or "Sí, reiniciar" or "Apuntar") Press(s, "No");
+        if (It(s).Main.Text == "Reiniciar ahora") Press(s, "Luego");
         if (s.Focused!.Name != "MainButton") s.Press(Pad.RB, Pad.LB);
         s.Press(Pad.A);
         s.Until(() => Quiet(s) && It(s).Title != "¿Qué necesitas?");
@@ -66,6 +67,57 @@ public class TuningTests
     private static string Listed(Stage s) => string.Join(" / ", It(s).Changes.Select(c => $"{c.When}: {c.What.Replace("\n", ", ")}"));
     private static (int Cap, int? Ris) Driver(Stage s) => (s.Handheld.Amd.State.Cap!.Value.Value, s.Handheld.Amd.State.Ris is { On: true } ris ? ris.Value : null);
     private static void Proposes(Stage s, string what, string text = Sharper) => s.Handheld.ClaudeWrites = _ => DemoHandheld.Answering($"<propuesta>{what}</propuesta>{text}");
+
+    [AvaloniaFact]
+    public void What_waits_for_the_game_to_be_closed_can_be_seen_at_once()
+    {
+        using var s = Playing(claude: true);
+        Proposes(s, "{\"para\":\"imagen\",\"motionBlur\":\"0\"}");
+        Say(s, "Quita el desenfoque");
+        Press(s, "Aplicar");
+        Assert.Equal("Reiniciar ahora · Deshacer · Luego", Buttons(s));
+        s.Shot("tuning-restart");
+        Press(s, "Luego");
+        Assert.Equal((false, 1, true), (s.Hub.Restarting, s.Handheld.Running.Count, s.Hub.Saved("full").Later is not null));
+
+        Say(s, "Reinicia el juego.");
+        Assert.Equal("Sí, reiniciar · No", Buttons(s));
+        Assert.Equal("Cierro Full, hago los cambios que esperan y lo abro otra vez. ¿Has guardado la partida? Lo que no, se pierde.", It(s).Text);
+        Press(s, "No");
+        Assert.False(s.Hub.Restarting);
+        Say(s, "Reinicia el juego.");
+        Press(s, "Sí, reiniciar");
+        Assert.True(s.Hub.Restarting);
+    }
+
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void What_is_noted_is_seen_first_and_kept_with_a_button(bool claude)
+    {
+        using var s = Playing(claude: claude);
+        bool published = false;
+        s.Handheld.GitHubSays = _ => { published = true; return (0, "{}", ""); };
+        Say(s, "Apunta una sugerencia: un modo noche.");
+        Assert.Equal("Apuntar · Decirlo otra vez · No", Buttons(s));
+        Assert.StartsWith("«Un modo noche.»\n\n¿Lo apunto como sugerencia?", It(s).Text);
+        Assert.Contains("Un modo noche", string.Join(" ", s.Handheld.Mouth.Said));
+        Assert.Contains("¿Lo apunto como sugerencia?", string.Join(" ", s.Handheld.Mouth.Said));
+        Assert.Empty(s.Hub.Reports.Pending());
+        s.Shot("tuning-note");
+        Press(s, "No");
+        Assert.Empty(s.Hub.Reports.Pending());
+
+        Say(s, "Apunta una sugerencia: un modo noche.");
+        s.Handheld.Voice.Says = "Un modo noche automático.";
+        Press(s, "Decirlo otra vez");
+        Assert.StartsWith("«Un modo noche automático.»", It(s).Text);
+        Assert.Empty(s.Hub.Reports.Pending());
+        s.Press(Pad.RB, Pad.LB, Pad.A, Pad.A); // twice, by mistake
+        s.Until(() => It(s).Text.StartsWith("Apuntado.") && Quiet(s));
+        var kept = Assert.Single(s.Hub.Reports.Pending());
+        Assert.False(published); // that is something else
+        Assert.Equal((SoraKami.Reports.ReportKind.Idea, "Un modo noche automático."), (kept.Kind, kept.Text));
+        Assert.Contains(kept.Facts, f => f.StartsWith("Juego: Full"));
+    }
 
     [AvaloniaFact]
     public void A_limit_is_put_at_once_and_without_Claude()
@@ -95,8 +147,8 @@ public class TuningTests
         var suggested = It(s).Text;
         Say(s, "Baja las sombras");
         var phrases = Regex.Matches(suggested + It(s).Text, "«(.+?)»").Select(p => p.Groups[1].Value).ToArray();
-        Assert.Equal(8, phrases.Length);
-        Assert.All(phrases, p => Assert.NotNull(Orders.Understand(p)));
+        Assert.Equal(10, phrases.Length);
+        Assert.All(phrases, p => Assert.True(Orders.Understand(p) is not null || SoraKami.Reports.Dictation.Read(p) is not null, p));
     }
 
     [AvaloniaFact]
@@ -177,7 +229,7 @@ public class TuningTests
 
         Say(s, "Se ve borroso");
         Press(s, "Aplicar");
-        Assert.Equal(("Vale. Lo cambio en cuanto cierres el juego. La próxima vez que juegues, ábreme a los pocos minutos y te enseño el antes y el después.", "Hablar · Deshacer"), (It(s).Text, Buttons(s)));
+        Assert.Equal(("Vale. Lo cambio en cuanto cierres el juego. La próxima vez que juegues, ábreme a los pocos minutos y te enseño el antes y el después.", "Reiniciar ahora · Deshacer · Luego"), (It(s).Text, Buttons(s)));
         Assert.Equal(Original, File.ReadAllText(s.SettingsPath));
         s.CloseGame();
         s.Hub.Tick();

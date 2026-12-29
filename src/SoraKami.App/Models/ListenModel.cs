@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SoraKami.Reports;
 using SoraKami.Voice;
 
 namespace SoraKami.App.Models;
@@ -31,6 +32,9 @@ public sealed partial class ListenModel(GameHub hub, Action<Action> onScreen) : 
     [ObservableProperty] public partial double Level { get; private set; }
     [ObservableProperty] public partial bool Fetching { get; private set; }
     [ObservableProperty] public partial double Percent { get; private set; }
+
+    /// <summary>What to ask for something to note.</summary>
+    public static string Ask(ReportKind kind) => kind == ReportKind.Idea ? "¿Cuál es tu idea?" : "¿Qué ha fallado?";
 
     /// <summary>Listens until the player goes quiet. Whatever is missing or goes wrong is asked and told here.</summary>
     /// <param name="question">On the screen while the microphone is open.</param>

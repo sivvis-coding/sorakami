@@ -157,6 +157,34 @@ public class TargetKeeperTests
         Assert.Equal(KeeperAction.None, Repeat(k, Going(expected, playing), 50).Action);
     }
 
+    /// <summary>As measured in Stellar Blade: 24 FPS while it loads, and then 69 without a limit. Held at 30 it looked as if it could go at 35.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(9)]
+    public void After_a_loading_screen_it_is_tried_again_though_the_room_is_not_seen(int loading)
+    {
+        var k = new TargetKeeper(120);
+        for (int i = 0; i < loading; i++) k.Observe(Going(24, 24));
+        Assert.Equal(30, k.Cap);
+        int below = 0, moves = 0;
+        for (int i = 0; i < 12 * 10; i++) // ten minutes
+        {
+            double fps = Math.Min(k.Cap!.Value, 69);
+            if (k.Observe(Going(fps, fps < 69 ? fps * 1.15 : 69)).Action != KeeperAction.None) moves++;
+            if (k.Cap < 60) below++;
+        }
+        Assert.InRange(below, 0, 2);
+        Assert.Equal((60, 2), (k.Cap, moves)); // up to see, and down to what it holds
+    }
+
+    [Fact]
+    public void One_that_is_as_heavy_as_when_it_fell_is_left_alone()
+    {
+        var k = new TargetKeeper(60);
+        Repeat(k, Going(46, 46), 6);
+        Assert.Equal(KeeperAction.None, Repeat(k, Going(40, 46), 200).Action);
+    }
+
     [Theory]
     [InlineData(30, 140, .2)] // nothing works hard
     [InlineData(30, 30, .2)] // it waits by itself, and the processor looks busy

@@ -3,11 +3,20 @@ using SoraKami.Games;
 
 namespace SoraKami.Reports;
 
-/// <summary>Something that went wrong, as the player told it.</summary>
+/// <summary>Something that goes wrong, or something that could be better.</summary>
+public enum ReportKind { Bug, Idea }
+
+public static class ReportKinds
+{
+    /// <summary>For the player.</summary>
+    public static string Name(this ReportKind kind) => kind == ReportKind.Idea ? "sugerencia" : "fallo";
+}
+
+/// <summary>Something for whoever makes SoraKami, as the player told it.</summary>
 /// <param name="Facts">What the machine was doing then, in lines ready to read.</param>
 /// <param name="Tried">When it was first sent. Written down before sending it, because the answer may never come back.</param>
 /// <param name="Url">The issue, once it is published. Those are no longer kept.</param>
-public sealed record Report(string Id, DateTimeOffset When, string Text, IReadOnlyList<string> Facts, DateTimeOffset? Tried = null, string? Url = null)
+public sealed record Report(string Id, DateTimeOffset When, string Text, IReadOnlyList<string> Facts, DateTimeOffset? Tried = null, string? Url = null, ReportKind Kind = ReportKind.Bug)
 {
     /// <summary>The first sentence.</summary>
     [JsonIgnore] public string Headline
@@ -22,8 +31,11 @@ public sealed record Report(string Id, DateTimeOffset When, string Text, IReadOn
         }
     }
 
+    /// <summary>What goes with the text, a line each. Which kind it is comes first: GitHub drops the label if whoever publishes it cannot put them.</summary>
+    [JsonIgnore] public IReadOnlyList<string> Lines => [$"Tipo: {Kind.Name()}", .. Facts];
+
     /// <summary>Exactly what is published. GitHub shows the facts as they are, without giving a meaning to any sign.</summary>
-    [JsonIgnore] public string Body => $"{Text.Trim()}\n\n```text\n{string.Join('\n', Facts).Replace("```", "'''")}\n```\n\n{Mark}\n";
+    [JsonIgnore] public string Body => $"{Text.Trim()}\n\n```text\n{string.Join('\n', Lines).Replace("```", "'''")}\n```\n\n{Mark}\n";
 
     /// <summary>Tells this report from any other in the repository. It is not seen there. With the name that the program had: some were sent like that.</summary>
     internal string Mark => $"<!-- omnikami:{Id} -->";
@@ -53,7 +65,10 @@ public sealed class ReportBook(string folder, Cleaner cleaner)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } // another program has it: the next time
     }
 
-    public Report Add(string text, IEnumerable<string> facts) => Keep(new(Guid.NewGuid().ToString("N"), DateTimeOffset.Now, text, [.. facts]));
+    public Report Add(string text, IEnumerable<string> facts, ReportKind kind = ReportKind.Bug) => Keep(new(Guid.NewGuid().ToString("N"), DateTimeOffset.Now, text, [.. facts], Kind: kind));
+
+    /// <summary>As it would be kept, to see it before.</summary>
+    public string Clean(string text) => cleaner.Clean(text);
 
     /// <returns>As it has been kept, which is as it will be published.</returns>
     public Report Keep(Report report)

@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:SoraKami.App.Models" x:Class="SoraKami.App.Views.PacePanel" x:DataType="m:ILimits">
+  <!-- The FPS that are picked most, for now or for the other way. -->
+  <UniformGrid Rows="1" ColumnSpacing="12">
+    <Button Content="30" Classes="fill" Classes.chosen="{Binding Is30}" Command="{Binding PickCommand}" CommandParameter="30" AutomationProperties.Name="30 FPS" />
+    <Button Content="40" Classes="fill" Classes.chosen="{Binding Is40}" Command="{Binding PickCommand}" CommandParameter="40" AutomationProperties.Name="40 FPS" />
+    <Button Content="60" Classes="fill" Classes.chosen="{Binding Is60}" Command="{Binding PickCommand}" CommandParameter="60" AutomationProperties.Name="60 FPS" />
+    <Button Content="{Binding Most}" Classes="fill" Classes.chosen="{Binding IsMost}" Command="{Binding PickCommand}" CommandParameter="most" IsVisible="{Binding HasMost}" AutomationProperties.Name="{Binding Most, StringFormat='{}{0} FPS'}" />
+  </UniformGrid>
+</UserControl>

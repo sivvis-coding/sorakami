@@ -10,7 +10,7 @@ A modular monolith in C# / .NET 10: one Windows app, separate modules, games as 
 | `src/SoraKami.Mods` | Installing and removing mods |
 | `src/SoraKami.Trophies` | Trophy tracking and guides |
 | `src/SoraKami.Voice` | What the player says, as text, and text, out loud |
-| `src/SoraKami.Reports` | What went wrong, and publishing it |
+| `src/SoraKami.Reports` | What went wrong or could be better, and publishing it |
 | `src/SoraKami.Assistant` | Questions for Claude, and its answers |
 | `src/SoraKami.Updates` | Newer versions of SoraKami |
 | `src/SoraKami.Windows` | PresentMon, AMD driver, Steam, gamepad |

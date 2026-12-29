@@ -30,6 +30,33 @@ public class HubTests
 
     private static void Play(Stage s, double seconds) { foreach (var f in s.Handheld.Play(seconds)) s.Hub.Session!.Add(f); }
 
+    [AvaloniaFact]
+    public void Playing_in_another_mode_is_not_compared_with_before()
+    {
+        using var s = new Stage();
+        void In(PlayMode mode)
+        {
+            var now = s.Hub.SituationOf(Full(s.Hub), Assert.Fail);
+            s.Hub.Carry(Full(s.Hub), Proposal.For(mode, now, 120, s.Hub.Own(Full(s.Hub), now)), now, mode);
+            s.Hub.Tick(); // the graphics are written at the next look
+        }
+        string After(double fps)
+        {
+            s.StartGame("Full");
+            s.Handheld.Capable = fps;
+            Play(s, 400);
+            Close(s);
+            var log = s.Hub.Log.Read("full");
+            return Diagnosis.Explain(log[^1], log).Summary;
+        }
+        In(PlayMode.Performance);
+        Assert.Contains("Con otra partida podré comparar", After(50));
+        Assert.StartsWith("Va como siempre", After(50));
+        In(PlayMode.Quality);
+        Assert.Contains("Han cambiado los gráficos, ahora en Calidad", After(35));
+        Assert.StartsWith("Va como siempre", After(35));
+    }
+
     /// <summary>The first look sees that the game has gone, and the next one does what was waiting for it.</summary>
     private static void Close(Stage s) { s.CloseGame(); s.Hub.Tick(); }
 
@@ -260,6 +287,7 @@ public class HubTests
         Assert.True(s.Hub.Saved("full").Low);
         now = s.Hub.SituationOf(game, Assert.Fail);
         s.Hub.Carry(game, new(Goal.Other, now.Plan with { Target = 40 }, new Dictionary<Option, string>()), now); // as when it is said out loud
+        Assert.Equal(PlayMode.Performance, s.Hub.Saved("full").Mode); // its graphics are still there
         Assert.True(s.Hub.Saved("full").Low);
     }
 
@@ -547,6 +575,22 @@ public class HubTests
         Assert.DoesNotContain(told, t => t.StartsWith("No he podido dejar el driver como estaba"));
     }
 
+    /// <summary>Choosing another limit took AFMF out of the plan, and it was on for good.</summary>
+    [AvaloniaTheory, InlineData("40"), InlineData("free")]
+    public void What_a_program_puts_back_does_not_leave_the_plan_with_the_next_limit(string fps)
+    {
+        using var s = new Stage().Show();
+        var game = Full(s.Hub);
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(game, new(60, Driver: new(Afmf: new(false, 0))));
+        s.StartGame("Full");
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Afmf = new(true, 0) };
+        var tab = new GameModel(s.Hub, game, _ => { }).Performance;
+        Assert.DoesNotContain(tab.Advice, a => a.Title == "Apaga AFMF");
+        tab.PickCommand.Execute(fps);
+        Assert.Equal((false, false), (s.Handheld.Amd.State.Afmf!.Value.On, s.Hub.Saved("full").Plan.Driver?.Afmf?.On));
+    }
+
     [AvaloniaFact]
     public void What_is_put_as_the_game_opens_is_not_advised_even_if_the_page_has_looked_too_soon()
     {
@@ -562,7 +606,7 @@ public class HubTests
         bool tooSoon = false;
         s.Handheld.Amd.Changing = () => { tab.Refresh(); tooSoon |= Advised(); };
         s.StartGame("Full");
-        Assert.Equal((true, false, false), (tooSoon, s.Handheld.Amd.State.Afmf!.Value.On, Advised()));
+        Assert.Equal((false, false, false), (tooSoon, s.Handheld.Amd.State.Afmf!.Value.On, Advised()));
     }
 
     [AvaloniaFact]

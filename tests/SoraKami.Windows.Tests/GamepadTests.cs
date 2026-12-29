@@ -126,6 +126,14 @@ public class RawPadTests
     [InlineData(new ushort[] { }, 0, 0x9000, 0)] // hardly touched
     public void The_buttons_are_the_ones_of_XInput(ushort[] buttons, int hat, int z, int expected) => Assert.Equal(expected, RawPad.As(buttons, hat, z));
 
+    [Theory]
+    [InlineData(0x8000, 0x8000, 0)]
+    [InlineData(0x9000, 0x7000, 0)] // hardly touched
+    [InlineData(0x8000, 0, 0x0001)]
+    [InlineData(0xFFFF, 0xFFFF, 0x000A)]
+    [InlineData(0, 0x8000, 0x0004)]
+    public void The_left_stick_goes_like_the_pad(int x, int y, int expected) => Assert.Equal(expected, RawPad.Way(x, y));
+
     /// <summary>Here there may be no gamepad, but Windows has to take the window and the request.</summary>
     [Fact]
     public void Windows_lets_it_listen()

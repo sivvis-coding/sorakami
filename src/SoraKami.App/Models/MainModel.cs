@@ -27,7 +27,7 @@ public sealed partial class LibraryModel(GameHub hub, Pictures pictures, Action<
 
     public void Refresh()
     {
-        Waiting = hub.Reports.Pending().Count switch { 0 => "", 1 => "1 fallo apuntado", var noted => $"{noted} fallos apuntados" };
+        Waiting = hub.Reports.Pending().Count switch { 0 => "", 1 => "1 cosa apuntada", var noted => $"{noted} cosas apuntadas" };
         Games = [.. hub.Games.Select(g => (Game: g, Open: hub.Active?.Profile.Id == g.Profile.Id)).Where(g => g.Open || hub.IsInstalled(g.Game)).Select(g => new GameTile(g.Game, g.Open, pictures))
             .OrderByDescending(t => t.Open).ThenByDescending(t => t.Game.Profile.Tailored).ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
         Problems = hub.Errors.Count > 0 ? $"La ficha «{hub.Errors[0].Game}» tiene un error en {hub.Errors[0].File}, así que no la uso. La orden check-game dice cómo arreglarlo." : "";

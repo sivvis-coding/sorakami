@@ -216,6 +216,103 @@ public class CallTests
         Assert.Equal((done, false), (did, claim.Goes));
     }
 
+    /// <summary>As measured in Xbox mode: the panel is seen, the game is hidden and what is in front is explorer.</summary>
+    [AvaloniaFact]
+    public void With_the_game_hidden_and_nobody_in_front_the_gamepad_is_for_the_panel()
+    {
+        using var s = new Stage();
+        s.StartGame("Full");
+        s.ShowWidget();
+        const ushort RB = 0x0200;
+        (s.Front, s.Overheard) = (Stage.Shell, RB); // it was already down
+        s.Panel.Look();
+        Assert.False(s.Panel.Overhears); // the game is in sight, and would get it too
+        s.Hidden = true;
+        s.Panel.Look();
+        Assert.True(s.Panel.Overhears);
+        int tab = s.Widget.Tab;
+        s.Panel.Poll();
+        Assert.Equal(tab, s.Widget.Tab);
+        s.Overheard = 0;
+        s.Panel.Poll();
+        s.Overheard = RB;
+        s.Panel.Poll();
+        Assert.NotEqual(tab, s.Widget.Tab);
+        foreach (var f in s.Handheld.Play(6)) s.Hub.Session!.Add(f);
+        for (int i = 0; i < 4; i++) s.Hub.Tick(); // it no longer draws
+        Assert.StartsWith("Windows ha ocultado el juego", s.Widget.Game!.Performance.Detail);
+        s.Front = 7; // the player has gone somewhere
+        s.Panel.Look();
+        Assert.False(s.Panel.Overhears);
+        s.Front = Stage.Shell;
+        s.Panel.Look();
+        s.Panel.Leave();
+        Assert.False(s.Panel.Overhears);
+    }
+
+    /// <summary>The panel was never in front, so Windows does not say that it no longer is.</summary>
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public void Nobody_is_listened_to_once_the_player_goes_to_another_window(bool hidden)
+    {
+        using var s = new Stage();
+        s.StartGame("Full");
+        s.ShowWidget();
+        (s.Front, s.Hidden) = (Stage.Shell, true);
+        s.Panel.Look();
+        s.Handheld.Voice.Speed = 5;
+        s.Press(Pad.Y);
+        s.Until(() => s.Handheld.Voice.IsOpen);
+        s.Panel.Look();
+        Assert.True(s.Widget.Hearing);
+        if (!hidden) { s.Hidden = false; s.Panel.Look(); } // the game is back a moment before it is in front
+        s.Front = 7;
+        s.Panel.Look();
+        Assert.False(s.Widget.Hearing);
+        s.Until(() => !s.Handheld.Voice.IsOpen);
+        Assert.Empty(s.Hub.Reports.Pending());
+    }
+
+    /// <summary>Looking at the panel is not going anywhere, although what is in front is Windows. A profile turns AFMF on each time that the game comes back.</summary>
+    [AvaloniaFact]
+    public void In_Xbox_mode_the_panel_does_not_make_a_choice_of_what_a_program_changes()
+    {
+        using var s = new Stage();
+        var amd = s.Handheld.Amd;
+        amd.State = amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Folder?.EndsWith("Full") == true), new(60, Driver: new(Afmf: new(false, 0))));
+        s.StartGame("Full");
+        void Play(double seconds) { foreach (var f in s.Handheld.Play(seconds)) s.Hub.Session!.Add(f); }
+        Play(16);
+        var shell = s.Handheld.Running[^1] with { Id = 4242, Path = @"C:\Windows\explorer.exe" };
+        for (int i = 0; i < 3; i++)
+        {
+            s.ShowWidget();
+            (s.Front, s.Hidden) = (Stage.Shell, true);
+            s.Handheld.Running.Add(shell);
+            s.Panel.Look();
+            for (int t = 0; t < 4; t++) s.Hub.Tick();
+            s.Panel.Leave();
+            (s.Front, s.Hidden) = (1, false);
+            s.Handheld.Running.Remove(shell);
+            amd.State = amd.State with { Afmf = new(true, 0) };
+            s.Hub.Tick();
+            Play(31);
+            Assert.False(amd.State.Afmf!.Value.On);
+        }
+    }
+
+    [AvaloniaTheory, InlineData(true, null), InlineData(false, 0)]
+    public void If_the_gamepad_cannot_get_to_the_panel_it_says_what_to_do(bool hidden, int? overheard)
+    {
+        using var s = new Stage();
+        s.ShowWidget();
+        (s.Front, s.Hidden, s.Overheard) = (Stage.Shell, hidden, (ushort?)overheard);
+        for (int i = 1; i < WidgetWindow.LooksToTell; i++) s.Panel.Look();
+        Assert.Equal("", s.Widget.Toast);
+        s.Panel.Look();
+        Assert.Equal("Toca el panel una vez para usar el mando: Windows no me lo ha dado.", s.Widget.Toast);
+    }
+
     [AvaloniaTheory, InlineData(Comes.Small), InlineData(Comes.Whole)]
     public void Only_Game_Bar_is_not_trusted_with_the_controls(Comes how)
     {

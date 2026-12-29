@@ -1,3 +1,5 @@
+using SoraKami.Games;
+
 namespace SoraKami.Performance;
 
 /// <param name="Differences">What changed since the good day, most likely cause first.</param>
@@ -19,6 +21,11 @@ public static class Diagnosis
                         && s.Conditions.Watts is null == today.Conditions.Watts is null)
             .OrderByDescending(s => s.Stats.CapableFps)
             .ToArray();
+        // With other graphics it is as if it were another game, whatever else may have changed.
+        bool known = today.Conditions.Graphics is not null && good.Any(s => s.Conditions.Graphics is not null);
+        good = [.. good.Where(s => SameGraphics(s.Conditions, today.Conditions))];
+        if (good.Length == 0 && known)
+            return new($"Va a {today.Stats.AvgFps:0} FPS. {WhatLimits(today.Stats, today.ChosenFps)} Han cambiado los gráficos{In(today.Conditions.Mode)}, así que no lo comparo con las partidas de antes.", []);
         if (good.Length == 0)
             return new($"Va a {today.Stats.AvgFps:0} FPS. {WhatLimits(today.Stats, today.ChosenFps)} Con otra partida podré comparar.", []);
 
@@ -55,8 +62,24 @@ public static class Diagnosis
         static bool same(IReadOnlyList<string>? a, IReadOnlyList<string>? b) => (a ?? []).Order().SequenceEqual((b ?? []).Order());
     }
 
+    /// <summary>The FPS that the game can go at with these graphics and this power, as the last time it was played like that. Null if it has not been.</summary>
+    public static double? Expected(IEnumerable<Session> history, Conditions now) =>
+        history.LastOrDefault(s => s.Minutes >= MinMinutes && s.Stats.CapableFps > 0 && s.Conditions.Watts is null // with fewer it is not known what it can do
+            && s.Conditions.OnBattery == now.OnBattery && !Another(s.Conditions.PowerMode, now.PowerMode)
+            && SameGraphics(s.Conditions, now) && SameFrameGeneration(s.Conditions, now) && s.Conditions.Driver.Scales == now.Driver.Scales)?.Stats.CapableFps;
+
     // What nobody could read may be the same.
     private static bool Another(string? a, string? b) => a != b && a is not (null or "?") && b is not (null or "?");
+
+    private static string In(PlayMode? mode) => mode switch { PlayMode.Performance => ", ahora en Rendimiento", PlayMode.Quality => ", ahora en Calidad", _ => "" };
+
+    // When nobody can read them, the player puts them by hand as the mode says.
+    private static bool SameGraphics(Conditions a, Conditions b) => (a.Graphics, b.Graphics) switch
+    {
+        (null, null) => a.Mode == b.Mode,
+        ({ } x, { } y) => x.Count == y.Count && x.All(o => y.GetValueOrDefault(o.Key) == o.Value),
+        _ => false,
+    };
 
     private static bool SameFrameGeneration(Conditions a, Conditions b) =>
         (a.Driver.Afmf?.On ?? false) == (b.Driver.Afmf?.On ?? false)

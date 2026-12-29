@@ -30,7 +30,12 @@ public sealed class DriverGuard(IAmdDriver driver, string undoFile)
     /// <summary>What of <paramref name="now"/> is not as it was left from here, but as it was before the first change.</summary>
     public DriverState PutBack(DriverState now)
     {
-        lock (_lock) return SafeFile.Read<Undo>(undoFile)?.Before is { } before ? now.Unlike(_left).Where(of => of(now) is { } its && of(before) is { } was && its.SameEffect(was)) : new();
+        lock (_lock)
+        {
+            var theirs = now.Unlike(_left);
+            if (theirs == new DriverState() || SafeFile.Read<Undo>(undoFile)?.Before is not { } before) return new(); // almost always, without going to disk
+            return theirs.Where(of => of(now) is { } its && of(before) is { } was && its.SameEffect(was));
+        }
     }
 
     // Some programs have a limit for each game: with the game in front theirs is the one there is, and when it is not, ours is back. Nobody
