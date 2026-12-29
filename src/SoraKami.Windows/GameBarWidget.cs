@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using SoraKami.Games;
@@ -9,6 +11,24 @@ public static partial class GameBarWidget
 {
     /// <summary>Its name, and what Windows makes of whoever publishes it.</summary>
     internal const string Family = "SoraKami.Widget_5e8ka2fnwchbw";
+
+    /// <summary>
+    /// Brings Game Bar with this widget. Its place in it is the name of the package, the one of the program and its own, as in the manifest.
+    /// "launchForeground" is what puts it on the screen, and "launch" would not: https://github.com/microsoft/XboxGameBarSamples/issues/108.
+    /// </summary>
+    internal const string Address = $"ms-gamebar://launchForeground/activate/{Family}_App_SoraKami";
+    /// <summary>The first one with the panel inside. Those before had only buttons.</summary>
+    public static Version WithPanel { get; } = new(0, 5, 0, 0);
+
+    /// <summary>Only when the player has asked for it, because it comes over the game. Windows does not say whether it has come.</summary>
+    /// <exception cref="PlayerException">There is no Game Bar.</exception>
+    public static void Show()
+    {
+        if (Of("Microsoft.XboxGamingOverlay_8wekyb3d8bbwe").Length == 0) throw new PlayerException("Falta Game Bar. Instala «Xbox Game Bar» desde Microsoft Store."); // or Windows would ask what to open it with
+        FrontWindow.LetOthers();
+        try { Process.Start(new ProcessStartInfo(Address) { UseShellExecute = true })?.Dispose(); }
+        catch (Win32Exception e) { throw new PlayerException($"Windows no ha abierto Game Bar. Ábrela con el botón Xbox. Detalle técnico: {e.Message}"); }
+    }
 
     /// <summary>The one that this player has, or null.</summary>
     public static Version? Installed() => Of(Family).Max();

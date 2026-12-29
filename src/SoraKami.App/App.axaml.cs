@@ -60,7 +60,7 @@ public sealed class App : Application
             GameBarPanel? bar = null;
             var beside = new WidgetModel(hub, voice, onScreen, () => { if (bar?.IsShown == true) bar.GoAway(); else widget.Leave(); }, sizes.Grow);
             widget.DataContext = beside;
-            bar = new((w, h, picture) => Task.Run(() => pipe?.Show(w, h, picture) ?? Task.CompletedTask)) { Model = beside, Coming = widget.Leave, Leave = sizes.PutGameBarAway };
+            bar = new((w, h, picture) => Task.Run(() => pipe?.Show(w, h, picture) ?? Task.CompletedTask)) { Model = beside, Coming = sizes.GiveWay, Leave = sizes.PutGameBarAway };
             sizes.Bar = bar;
             if (OnWindows)
             {
@@ -71,17 +71,22 @@ public sealed class App : Application
             var counter = new CounterWindow { DataContext = new CounterModel(hub, onScreen, () => widget.IsVisible || window.IsActive) };
             model.GameAsked += sizes.ToGame;
             model.SmallAsked += sizes.Shrink;
+            sizes.CameInBar += () => model.Settings.Came(DateTime.Now, front: true);
+            sizes.CameInstead += Came;
             var stop = new CancellationTokenSource();
             var summon = new Summon(() => hub.Calls);
             summon.Called += what => onScreen(() =>
             {
-                if (sizes.Call(what) is not { } brought) return; // it was to put it away
+                if (sizes.Call(what) is { } brought) Came(brought); // if not, it was to put it away, or Game Bar brings it
+            });
+            void Came(Window brought)
+            {
                 var when = DateTime.Now;
                 DispatcherTimer.RunOnce(() => // Windows takes a moment
                 {
                     if (brought.IsVisible) model.Settings.Came(when, widget.IsActive || window.IsActive); // if not, the player has been quick to go back
                 }, TimeSpan.FromSeconds(1));
-            });
+            }
             // With SoraKami in front they always arrive, so those do not tell anything.
             summon.Heard += () => { if (!model.Settings.HearsOutside) onScreen(() => { if (!widget.IsActive && !window.IsActive) model.Settings.HearsOutside = true; }); };
             _ = Task.Run(() => hub.Watch(stop.Token));
