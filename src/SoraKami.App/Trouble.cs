@@ -8,6 +8,10 @@ public static class Trouble
     public static bool Expected(Exception e) =>
         e is PlayerException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException;
 
+    /// <summary>Something more for the player. What Windows says stays last: from there on it is not read aloud.</summary>
+    public static string With(string text, string more) =>
+        text.IndexOf(" Detalle técnico:", StringComparison.Ordinal) is var at and >= 0 ? text.Insert(at, more) : text + more;
+
     public static string Text(Exception e) => e switch
     {
         PlayerException => e.Message,

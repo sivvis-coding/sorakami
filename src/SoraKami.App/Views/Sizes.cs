@@ -23,8 +23,7 @@ public sealed class Sizes
     internal TimeSpan Patience { init => _bar.Interval = value; }
     private readonly DispatcherTimer _bar = new() { Interval = TimeSpan.FromSeconds(4) };
     private Action? _then;
-    private bool _talk; // they have called to talk
-    private bool _advised, _failed; // and until it is seen there, nobody waits for it again
+    private bool _called, _advised, _failed; // and until it is seen there, nobody waits for it again
     /// <summary>The panel has come inside Game Bar, as the player had asked.</summary>
     public event Action? CameInBar;
     /// <summary>It has not, and this window has.</summary>
@@ -47,9 +46,14 @@ public sealed class Sizes
             else Bar.GoAway();
             return null;
         }
+        if (_bar.IsEnabled) // it is on its way, and asking again could close it
+        {
+            if (what == CallFor.Talk) _then = Talk;
+            return null;
+        }
         if (what == CallFor.Talk) // only the panel listens
         {
-            if (BarIsBetter && !_small.IsVisible) { InBar(talk: true); return null; }
+            if (!_small.IsVisible && BarIsBetter) { InBar(Talk); return null; }
             Small(() => _small.Bring(FromWhole));
             Talk();
             return _small;
@@ -75,53 +79,56 @@ public sealed class Sizes
 
     /// <summary>Has Game Bar bring the panel. If it does not come, a window does: whoever calls always gets one.</summary>
     /// <param name="then">What to do in the panel, wherever it comes.</param>
-    private void InBar(Action? then = null, bool talk = false)
+    /// <param name="called">With the buttons.</param>
+    private void InBar(Action then, bool called = true)
     {
-        _talk = talk || _bar.IsEnabled && _talk;
-        if (_bar.IsEnabled) return; // it is on its way, and asking again could close it
-        _then = then;
+        (_then, _called) = (then, called);
         if (_whole.IsVisible) ToGame();
-        Bar!.Came = () =>
-        {
-            _failed = false;
-            bool asked = _bar.IsEnabled; // or they have opened it themselves
-            _bar.Stop();
-            Begin();
-            _talk = false;
-            if (asked) CameInBar?.Invoke();
-        };
         _bar.Start();
         try { _hub.Handheld.ShowWidget(); }
         catch (Exception e) when (Trouble.Expected(e)) { GiveUp(Trouble.Text(e)); }
     }
 
-    private void Begin()
+    /// <summary>Nobody waits for Game Bar any more.</summary>
+    /// <returns>What was to be done. Only once: it may be to open the microphone.</returns>
+    private Action? Forget()
     {
-        (_then, var now) = (null, _then);
-        now?.Invoke();
-        if (_talk) Talk();
+        _bar.Stop();
+        (_then, var then) = (null, _then);
+        return then;
+    }
+
+    private void CameIn()
+    {
+        _failed = false;
+        bool called = _bar.IsEnabled && _called; // or they have opened it themselves
+        Forget()?.Invoke();
+        if (called) CameInBar?.Invoke();
     }
 
     private void GiveUp(string why)
     {
-        _bar.Stop();
-        if (!Playing) { (_then, _talk) = (null, false); Open(); CameInstead?.Invoke(_whole); return; } // it has closed meanwhile, and that says nothing of Game Bar
-        _failed = true;
-        Small(() => _small.Bring(Game));
-        Claim.For(_small); // Game Bar may have come without the widget
-        Begin();
-        Beside?.HidesTheGame(why); // last, because to listen is to forget what was said
-        CameInstead?.Invoke(_small);
+        var then = Forget();
+        Window brought = Playing ? _small : _whole;
+        if (Playing)
+        {
+            _failed = true;
+            Small(() => _small.Bring(Game));
+            Claim.For(_small); // Game Bar may have come without the widget
+            then?.Invoke();
+            Beside?.HidesTheGame(why); // last, because to listen is to forget what was said
+        }
+        else Open(); // it has closed meanwhile, and that says nothing of Game Bar
+        if (_called) CameInstead?.Invoke(brought);
     }
 
-    /// <summary>The panel is coming inside Game Bar, and there is only one. If the window was there, they go on where they were.</summary>
+    /// <summary>The panel is coming inside Game Bar, and there is only one. If the window was there, they go on where they were, but to talk they press again.</summary>
     public void GiveWay()
     {
         if (!_small.IsVisible) return;
         var place = Beside?.Place;
-        _talk &= Beside?.Hearing == true;
-        _then = () => Beside?.Go(place);
         _small.Leave();
+        _then = () => Beside?.Go(place);
     }
 
     /// <summary>Always there after this, as from Game Bar: who was in front may be that one, and the controls do not go back to it.</summary>
@@ -136,7 +143,7 @@ public sealed class Sizes
     internal Claim Claim { get; init; } = new();
 
     /// <summary>The panel inside Game Bar.</summary>
-    internal GameBarPanel? Bar { get; set; }
+    internal GameBarPanel? Bar { get; set { field = value; value?.Came = CameIn; } }
     internal void PutGameBarAway() => Claim.PutGameBarAway();
 
     /// <summary>The panel, or away with it, whatever they have chosen for when they call.</summary>
@@ -144,6 +151,7 @@ public sealed class Sizes
 
     public void Open()
     {
+        Forget();
         if (_small.IsVisible) { _small.Afterwards(Show); _small.Leave(); } // and the game does not come out in between
         else Show();
         Used(whole: true);
@@ -155,7 +163,7 @@ public sealed class Sizes
     /// <summary>From the panel to the whole window, in the same place.</summary>
     public void Grow()
     {
-        var place = (_small.DataContext as WidgetModel)?.Place;
+        var place = Beside?.Place;
         bool over = Bar is { IsShown: true };
         Open();
         if (over) Claim.For(_whole); // Game Bar is still in front of it
@@ -166,7 +174,8 @@ public sealed class Sizes
     public void Shrink()
     {
         var place = (_whole.DataContext as MainModel)?.Place;
-        if (BarIsBetter) { InBar(There); return; }
+        if (Bar is { IsShown: true }) { _whole.Hide(); There(); return; } // it had yet to go
+        if (BarIsBetter) { InBar(There, called: false); return; }
         Small(() => _small.Bring(Game));
         There();
 
@@ -185,6 +194,7 @@ public sealed class Sizes
     /// <param name="there">The whole window is where they are, and they go back to it.</param>
     private void Small(Action come, bool? there = null)
     {
+        Forget();
         there ??= _whole.IsActive;
         come();
         if (!_small.IsVisible || !_whole.IsVisible) return;

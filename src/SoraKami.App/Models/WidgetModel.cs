@@ -73,12 +73,7 @@ public sealed partial class WidgetModel : ObservableObject
     }
     /// <summary>In Xbox mode Windows hides the game behind the panel, unless it is the one of Game Bar.</summary>
     /// <param name="why">Why it is not that one.</param>
-    public void HidesTheGame(string why)
-    {
-        int technical = why.IndexOf(" Detalle técnico:", StringComparison.Ordinal); // that goes last
-        if (technical < 0) technical = why.Length;
-        Say($"{why[..technical]} En modo Xbox, Windows esconde el juego mientras me ves aquí. Con «Volver» lo recuperas.{why[technical..]}");
-    }
+    public void HidesTheGame(string why) => Say(Trouble.With(why, " En modo Xbox, Windows esconde el juego mientras me ves aquí. Con «Volver» lo recuperas."));
     /// <summary>Whether nobody sees the game while the panel is there.</summary>
     public void Hides(bool game) => _hub.PanelHides = game;
     /// <summary>Whether it is there, where the game stays in sight.</summary>

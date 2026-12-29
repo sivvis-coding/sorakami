@@ -42,7 +42,20 @@ public sealed class GameBarTests
         public Button Button(string says) => Find<Button>(b => b.Content as string == says);
         public object? Focused => (Panel.Root!.FocusManager!.GetFocusedElement() as Button)?.Content;
         public void Touch(Control c) { var at = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value; Say(PanelSays.Tap, (int)at.X, (int)at.Y); }
-        public void Dispose() { Say(PanelSays.Hidden); _root.Close(); S.Dispose(); }
+        private readonly List<Window> _others = [];
+        /// <summary>In Xbox mode, with the two windows.</summary>
+        /// <param name="late">Game Bar has no time to come. If not it has plenty, because the first picture is slow.</param>
+        public (Sizes Sizes, WidgetWindow Small, MainWindow Whole) Xbox(MainWindow? whole = null, bool late = false)
+        {
+            (S.Handheld.InXboxMode, S.Handheld.OpensFromGameBar) = (true, true);
+            var small = new WidgetWindow { DataContext = Model, Front = () => 5, GiveBack = _ => { } };
+            _others.Add(small);
+            if (whole is null) _others.Add(whole = new());
+            var sizes = new Sizes(S.Hub, small, whole) { Bar = Panel, Game = () => 5, Patience = late ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromMinutes(5) };
+            Coming = sizes.GiveWay;
+            return (sizes, small, whole);
+        }
+        public void Dispose() { Say(PanelSays.Hidden); _others.ForEach(w => w.Close()); _root.Close(); S.Dispose(); }
     }
 
     [AvaloniaFact]
@@ -277,28 +290,22 @@ public sealed class GameBarTests
         whole.Close();
     }
 
-    private static Sizes Xbox(Bar b, WidgetWindow small, MainWindow whole)
+    /// <summary>The clocks only go on while nobody holds the thread of the screen, which <see cref="Stage.Until"/> does.</summary>
+    private static async Task Wait(Bar b, Func<bool> done, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(done))] string? what = null)
     {
-        (b.S.Handheld.InXboxMode, b.S.Handheld.OpensFromGameBar) = (true, true);
-        var sizes = new Sizes(b.S.Hub, small, whole) { Bar = b.Panel, Game = () => 5, Patience = TimeSpan.FromMilliseconds(50) };
-        b.Coming = sizes.GiveWay;
-        return sizes;
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); !done(); b.S.Settle())
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(20)) Assert.Fail($"It never came to be: {what}");
+            await Task.Delay(10);
+        }
     }
-    /// <summary>Game Bar has had its time.</summary>
-    private static async Task Wait(Bar b, Func<bool> until)
-    {
-        for (int i = 0; i < 100 && !until(); i++) await Task.Delay(20);
-        b.S.Settle();
-    }
-    private static WidgetWindow Small(Bar b) => new() { DataContext = b.Model, Front = () => 5, GiveBack = _ => { } };
 
     /// <summary>There a window of ours hides the game, so the buttons ask Game Bar for the panel (#68).</summary>
     [AvaloniaTheory, InlineData(CallFor.Open), InlineData(CallFor.Talk)]
     public void In_Xbox_mode_the_buttons_bring_it_inside_Game_Bar(CallFor what)
     {
         using var b = new Bar();
-        var (small, whole) = (Small(b), new MainWindow());
-        var sizes = Xbox(b, small, whole);
+        var (sizes, small, whole) = b.Xbox();
         int asked = 0, came = 0;
         b.S.Handheld.ShowsWidget = () => asked++;
         sizes.CameInBar += () => came++;
@@ -321,8 +328,7 @@ public sealed class GameBarTests
     public void If_Game_Bar_does_not_bring_it_the_window_comes()
     {
         using var b = new Bar();
-        var (small, whole) = (Small(b), new MainWindow());
-        var sizes = Xbox(b, small, whole);
+        var (sizes, small, whole) = b.Xbox();
         int asked = 0;
         b.S.Handheld.ShowsWidget = () => { asked++; throw new SoraKami.Games.PlayerException("Falta Game Bar."); };
         sizes.Call(CallFor.Open);
@@ -337,15 +343,13 @@ public sealed class GameBarTests
         b.S.Handheld.ShowsWidget = () => asked++;
         Assert.Null(sizes.Call(CallFor.Open));
         Assert.Equal((2, false), (asked, small.IsVisible));
-        small.Close();
     }
 
     [AvaloniaTheory, InlineData(false, true, "0.5.0.0", false), InlineData(true, false, "0.5.0.0", true), InlineData(true, true, "0.4.2.0", true), InlineData(true, true, null, true)]
     public void Without_it_or_on_the_desktop_the_window_comes_as_always(bool xbox, bool wanted, string? widget, bool told)
     {
         using var b = new Bar();
-        var (small, whole) = (Small(b), new MainWindow());
-        var sizes = Xbox(b, small, whole);
+        var (sizes, small, whole) = b.Xbox();
         (b.S.Handheld.InXboxMode, b.S.Handheld.OpensFromGameBar, b.S.Handheld.Widget) = (xbox, wanted, widget is null ? null : new(widget));
         b.S.Handheld.ShowsWidget = () => Assert.Fail("It has been asked for");
         for (int i = 0; i < 2; i++)
@@ -354,7 +358,6 @@ public sealed class GameBarTests
             Assert.Equal(told && i == 0, b.Model.Toast.StartsWith("Para ver el juego detrás")); // once is enough
             small.Leave();
         }
-        small.Close();
     }
 
     /// <summary>What they called for is done wherever it comes, they know why it is there, and if Game Bar comes late they go on.</summary>
@@ -362,8 +365,7 @@ public sealed class GameBarTests
     public async Task If_Game_Bar_takes_too_long_the_window_does_what_they_called_for()
     {
         using var b = new Bar();
-        var (small, whole) = (Small(b), new MainWindow());
-        var sizes = Xbox(b, small, whole);
+        var (sizes, small, whole) = b.Xbox(late: true);
         var instead = new List<Window>();
         sizes.CameInstead += instead.Add;
         b.S.Hub.OverGame = new(Comes.Small, LastWhole: true);
@@ -377,7 +379,6 @@ public sealed class GameBarTests
         Assert.True(b.Model.OnTrophies);
         b.Come();
         Assert.Equal((false, true), (small.IsVisible, b.Model.OnTrophies));
-        small.Close();
     }
 
     /// <summary>That is not Game Bar failing: with the next game it is asked again.</summary>
@@ -385,8 +386,7 @@ public sealed class GameBarTests
     public async Task If_the_game_closes_meanwhile_the_whole_window_comes()
     {
         using var b = new Bar();
-        var (small, whole) = (Small(b), new MainWindow());
-        var sizes = Xbox(b, small, whole);
+        var (sizes, small, whole) = b.Xbox(late: true);
         int asked = 0;
         b.S.Handheld.ShowsWidget = () => asked++;
         sizes.Call(CallFor.Open);
@@ -414,14 +414,79 @@ public sealed class GameBarTests
     {
         using var b = new Bar();
         b.S.Show();
-        var small = Small(b);
-        var sizes = Xbox(b, small, (MainWindow)b.S.Window!);
+        var (sizes, small, _) = b.Xbox((MainWindow)b.S.Window!);
         var asked = 0;
         b.S.Handheld.ShowsWidget = () => asked++;
+        sizes.CameInBar += () => Assert.Fail("Nobody has called with the buttons");
+        b.S.Hub.OverGame = new(Comes.Small, LastWhole: true);
         sizes.Shrink();
         Assert.Equal((1, false, false), (asked, small.IsVisible, b.S.Window!.IsVisible));
         b.Come();
-        Assert.True(b.Panel.IsShown);
+        Assert.Equal((true, false), (b.Panel.IsShown, b.S.Hub.OverGame.LastWhole));
+        sizes.Grow();
+        Assert.True(b.S.Window.IsVisible);
+        sizes.Shrink(); // before Game Bar has gone: the panel is still there
+        Assert.Equal((1, false, false), (asked, small.IsVisible, b.S.Window.IsVisible));
+    }
+
+    /// <summary>The microphone is opened by a call, once, and never by the panel coming (#68).</summary>
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public async Task If_Game_Bar_comes_late_nobody_is_listened_to(bool there)
+    {
+        using var b = new Bar();
+        var (sizes, small, _) = b.Xbox(late: true);
+        b.S.Handheld.Voice.Speed = 1;
+        b.Model.TalkNow(); // the first time it says what is sent
+        sizes.Call(CallFor.Talk);
+        await Wait(b, () => small.IsVisible);
+        b.S.Until(() => b.Model.Hearing && b.S.Handheld.Voice.IsOpen);
+        if (!there) small.Leave();
+        b.Come();
+        Assert.Equal((false, false), (small.IsVisible, b.Model.Hearing));
+        b.S.Until(() => !b.S.Handheld.Voice.IsOpen);
+    }
+
+    [AvaloniaFact]
+    public void Called_to_talk_it_listens_inside_Game_Bar()
+    {
+        using var b = new Bar();
+        var (sizes, _, _) = b.Xbox();
+        b.S.Handheld.Voice.Speed = 1;
+        b.Model.TalkNow();
+        sizes.Call(CallFor.Open);
+        sizes.Call(CallFor.Talk); // the last thing that they want
+        Assert.False(b.Model.Hearing);
+        b.Come();
+        b.S.Until(() => b.Model.Hearing && b.S.Handheld.Voice.IsOpen);
+    }
+
+    [AvaloniaFact]
+    public void From_the_window_to_Game_Bar_they_go_on_with_the_same_trophy()
+    {
+        using var b = new Bar();
+        var (sizes, small, _) = b.Xbox();
+        sizes.Bring();
+        b.Model.Go(new(true, null));
+        var trophies = b.Model.Game!.Trophies;
+        b.S.Until(() => trophies.Rows.Count > 1);
+        var id = trophies.Rows[^1].Id;
+        Assert.NotEqual(id, trophies.Selected!.Id);
+        trophies.Selected = trophies.Rows[^1];
+        b.Come();
+        Assert.Equal((false, new Place(true, id)), (small.IsVisible, b.Model.Place));
+    }
+
+    /// <summary>They have not waited, so what they are at stays.</summary>
+    [AvaloniaFact]
+    public async Task Opening_the_whole_window_meanwhile_is_not_undone()
+    {
+        using var b = new Bar();
+        var (sizes, small, whole) = b.Xbox(late: true);
+        sizes.Call(CallFor.Open);
+        sizes.Open();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await Wait(b, () => clock.ElapsedMilliseconds > 300);
+        Assert.Equal((true, false), (whole.IsVisible, small.IsVisible));
     }
 
     /// <summary>The key that closes Game Bar opens it.</summary>
