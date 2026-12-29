@@ -18,6 +18,7 @@ public sealed class GameBarTests
         public WidgetModel Model { get; }
         public List<(int Width, int Height, byte[] Picture)> Pictures { get; } = [];
         public int Left, Came;
+        public Action? Coming;
         public bool Answers = true;
         private readonly Window _root = new() { WindowDecorations = WindowDecorations.None, Width = 640, Height = 480 };
 
@@ -31,7 +32,7 @@ public sealed class GameBarTests
             {
                 _root.Show();
                 return window ? _root : GameBarPanel.Ready(new(_root.PlatformImpl!)); // with a place of 640 × 480, as in Windows
-            }) { Model = Model, Coming = () => Came++, Leave = () => Left++ };
+            }) { Model = Model, Coming = () => { Came++; Coming?.Invoke(); }, Leave = () => Left++ };
         }
         public void Say(PanelSays what, int a = 0, int b = 0, int c = 0) { Panel.Say(new(what, (short)a, (short)b, (short)c)); S.Settle(); Look(); }
         public void Look() { if (Answers) Panel.Say(new(PanelSays.Got)); Panel.Look(); }
@@ -279,7 +280,15 @@ public sealed class GameBarTests
     private static Sizes Xbox(Bar b, WidgetWindow small, MainWindow whole)
     {
         (b.S.Handheld.InXboxMode, b.S.Handheld.OpensFromGameBar) = (true, true);
-        return new(b.S.Hub, small, whole) { Bar = b.Panel, Game = () => 5 };
+        var sizes = new Sizes(b.S.Hub, small, whole) { Bar = b.Panel, Game = () => 5, Patience = TimeSpan.FromMilliseconds(50) };
+        b.Coming = sizes.GiveWay;
+        return sizes;
+    }
+    /// <summary>Game Bar has had its time.</summary>
+    private static async Task Wait(Bar b, Func<bool> until)
+    {
+        for (int i = 0; i < 100 && !until(); i++) await Task.Delay(20);
+        b.S.Settle();
     }
     private static WidgetWindow Small(Bar b) => new() { DataContext = b.Model, Front = () => 5, GiveBack = _ => { } };
 
@@ -346,6 +355,57 @@ public sealed class GameBarTests
             small.Leave();
         }
         small.Close();
+    }
+
+    /// <summary>What they called for is done wherever it comes, they know why it is there, and if Game Bar comes late they go on.</summary>
+    [AvaloniaFact]
+    public async Task If_Game_Bar_takes_too_long_the_window_does_what_they_called_for()
+    {
+        using var b = new Bar();
+        var (small, whole) = (Small(b), new MainWindow());
+        var sizes = Xbox(b, small, whole);
+        var instead = new List<Window>();
+        sizes.CameInstead += instead.Add;
+        b.S.Hub.OverGame = new(Comes.Small, LastWhole: true);
+        sizes.Call(CallFor.Talk);
+        Assert.False(small.IsVisible);
+        await Wait(b, () => small.IsVisible);
+        Assert.Equal((small, true), (Assert.Single(instead), b.Model.OnAssistant));
+        Assert.StartsWith("Game Bar no me ha sacado.", b.Model.Toast);
+        Assert.True(b.S.Hub.OverGame.LastWhole); // to talk says nothing of the size that they like
+        b.Model.Go(new(true, null));
+        Assert.True(b.Model.OnTrophies);
+        b.Come();
+        Assert.Equal((false, true), (small.IsVisible, b.Model.OnTrophies));
+        small.Close();
+    }
+
+    /// <summary>That is not Game Bar failing: with the next game it is asked again.</summary>
+    [AvaloniaFact]
+    public async Task If_the_game_closes_meanwhile_the_whole_window_comes()
+    {
+        using var b = new Bar();
+        var (small, whole) = (Small(b), new MainWindow());
+        var sizes = Xbox(b, small, whole);
+        int asked = 0;
+        b.S.Handheld.ShowsWidget = () => asked++;
+        sizes.Call(CallFor.Open);
+        b.S.CloseGame();
+        await Wait(b, () => whole.IsVisible);
+        Assert.Equal((true, false), (whole.IsVisible, small.IsVisible));
+        whole.Hide();
+        b.S.StartGame("Full");
+        Assert.Null(sizes.Call(CallFor.Open));
+        Assert.Equal(2, asked);
+        b.Come();
+    }
+
+    [AvaloniaFact]
+    public void The_words_of_Windows_go_last()
+    {
+        using var b = new Bar();
+        b.Model.HidesTheGame("Ábrela con el botón Xbox. Detalle técnico: Access denied");
+        Assert.EndsWith("Con «Volver» lo recuperas. Detalle técnico: Access denied", b.Model.Toast);
     }
 
     /// <summary>From the whole window, on where they were.</summary>

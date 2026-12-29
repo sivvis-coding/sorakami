@@ -20,12 +20,15 @@ public sealed class Sizes
     private bool Playing => _hub.Active is not null;
 
     /// <summary>What Game Bar may take to come with the panel. The first time it has to be opened, and so has the widget.</summary>
-    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(6);
-    private readonly DispatcherTimer _bar = new() { Interval = Patience };
+    internal TimeSpan Patience { init => _bar.Interval = value; }
+    private readonly DispatcherTimer _bar = new() { Interval = TimeSpan.FromSeconds(4) };
     private Action? _then;
+    private bool _talk; // they have called to talk
     private bool _advised, _failed; // and until it is seen there, nobody waits for it again
     /// <summary>The panel has come inside Game Bar, as the player had asked.</summary>
     public event Action? CameInBar;
+    /// <summary>It has not, and this window has.</summary>
+    public event Action<Window>? CameInstead;
 
     public Sizes(GameHub hub, WidgetWindow small, MainWindow whole)
     {
@@ -46,7 +49,7 @@ public sealed class Sizes
         }
         if (what == CallFor.Talk) // only the panel listens
         {
-            if (BarIsBetter && !_small.IsVisible) { InBar(Talk); return null; }
+            if (BarIsBetter && !_small.IsVisible) { InBar(talk: true); return null; }
             Small(() => _small.Bring(FromWhole));
             Talk();
             return _small;
@@ -54,7 +57,7 @@ public sealed class Sizes
         if (_small.IsVisible) { _small.Toggle(); return _small.IsVisible ? _small : null; }
         if (_whole is { IsVisible: true, IsActive: true }) { ToGame(); return null; }
         if (!Playing || _hub.OverGame.Whole) { Open(); return _whole; }
-        if (BarIsBetter) { InBar(); return null; }
+        if (BarIsBetter) { InBar(() => Used(whole: false)); return null; }
         Small(() => _small.Bring());
         Used(whole: false);
         if (_hub.Handheld.InXboxMode && !_failed && !_advised)
@@ -70,37 +73,55 @@ public sealed class Sizes
     /// <summary>In Xbox mode a window of ours hides the game, and what is in Game Bar does not.</summary>
     private bool BarIsBetter => Bar is not null && !_failed && Playing && _hub.Handheld is { InXboxMode: true, OpensFromGameBar: true, Widget: { } there } && there >= GameBarWidget.WithPanel;
 
-    /// <summary>Has Game Bar bring the panel. If it does not come, the window does: whoever calls always gets one.</summary>
-    /// <param name="then">What it has been called for.</param>
-    private void InBar(Action? then = null)
+    /// <summary>Has Game Bar bring the panel. If it does not come, a window does: whoever calls always gets one.</summary>
+    /// <param name="then">What to do in the panel, wherever it comes.</param>
+    private void InBar(Action? then = null, bool talk = false)
     {
-        _then = then ?? _then;
+        _talk = talk || _bar.IsEnabled && _talk;
         if (_bar.IsEnabled) return; // it is on its way, and asking again could close it
+        _then = then;
         if (_whole.IsVisible) ToGame();
         Bar!.Came = () =>
         {
             _failed = false;
-            if (!_bar.IsEnabled) return; // they have opened it themselves
+            bool asked = _bar.IsEnabled; // or they have opened it themselves
             _bar.Stop();
-            (_then, var now) = (null, _then);
-            Used(whole: false);
-            now?.Invoke();
-            CameInBar?.Invoke();
+            Begin();
+            _talk = false;
+            if (asked) CameInBar?.Invoke();
         };
         _bar.Start();
         try { _hub.Handheld.ShowWidget(); }
         catch (Exception e) when (Trouble.Expected(e)) { GiveUp(Trouble.Text(e)); }
     }
 
+    private void Begin()
+    {
+        (_then, var now) = (null, _then);
+        now?.Invoke();
+        if (_talk) Talk();
+    }
+
     private void GiveUp(string why)
     {
         _bar.Stop();
+        if (!Playing) { (_then, _talk) = (null, false); Open(); CameInstead?.Invoke(_whole); return; } // it has closed meanwhile, and that says nothing of Game Bar
         _failed = true;
-        (_then, var now) = (null, _then);
-        if (!Playing) return;
         Small(() => _small.Bring(Game));
-        Beside?.HidesTheGame(why);
-        now?.Invoke();
+        Claim.For(_small); // Game Bar may have come without the widget
+        Begin();
+        Beside?.HidesTheGame(why); // last, because to listen is to forget what was said
+        CameInstead?.Invoke(_small);
+    }
+
+    /// <summary>The panel is coming inside Game Bar, and there is only one. If the window was there, they go on where they were.</summary>
+    public void GiveWay()
+    {
+        if (!_small.IsVisible) return;
+        var place = Beside?.Place;
+        _talk &= Beside?.Hearing == true;
+        _then = () => Beside?.Go(place);
+        _small.Leave();
     }
 
     /// <summary>Always there after this, as from Game Bar: who was in front may be that one, and the controls do not go back to it.</summary>
@@ -145,10 +166,11 @@ public sealed class Sizes
     public void Shrink()
     {
         var place = (_whole.DataContext as MainModel)?.Place;
-        if (BarIsBetter) { InBar(() => Beside?.Go(place)); return; }
+        if (BarIsBetter) { InBar(There); return; }
         Small(() => _small.Bring(Game));
-        (_small.DataContext as WidgetModel)?.Go(place);
-        Used(whole: false);
+        There();
+
+        void There() { Beside?.Go(place); Used(whole: false); }
     }
 
     /// <summary>From the whole window. One in exclusive full screen has put itself away, and does not come back alone.</summary>
