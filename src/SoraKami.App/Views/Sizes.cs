@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using SoraKami.App.Models;
 using SoraKami.Windows;
 
@@ -18,9 +19,18 @@ public sealed class Sizes
     internal Func<nint> Game { get; init; }
     private bool Playing => _hub.Active is not null;
 
+    /// <summary>What Game Bar may take to come with the panel. The first time it has to be opened, and so has the widget.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(6);
+    private readonly DispatcherTimer _bar = new() { Interval = Patience };
+    private Action? _then;
+    private bool _advised, _failed; // and until it is seen there, nobody waits for it again
+    /// <summary>The panel has come inside Game Bar, as the player had asked.</summary>
+    public event Action? CameInBar;
+
     public Sizes(GameHub hub, WidgetWindow small, MainWindow whole)
     {
         (_hub, _small, _whole) = (hub, small, whole);
+        _bar.Tick += (_, _) => GiveUp("Game Bar no me ha sacado. Ábrela con el botón Xbox y elige el widget de SoraKami.");
         Game = () => App.OnWindows && hub.ActiveProcess is { } game ? FrontWindow.Of(game) : 0;
     }
 
@@ -30,22 +40,67 @@ public sealed class Sizes
     {
         if (Bar is { IsShown: true }) // it is already there, only that inside Game Bar
         {
-            if (what == CallFor.Talk) (_small.DataContext as WidgetModel)?.TalkNow();
+            if (what == CallFor.Talk) Talk();
             else Bar.GoAway();
             return null;
         }
         if (what == CallFor.Talk) // only the panel listens
         {
+            if (BarIsBetter && !_small.IsVisible) { InBar(Talk); return null; }
             Small(() => _small.Bring(FromWhole));
-            (_small.DataContext as WidgetModel)?.TalkNow();
+            Talk();
             return _small;
         }
         if (_small.IsVisible) { _small.Toggle(); return _small.IsVisible ? _small : null; }
         if (_whole is { IsVisible: true, IsActive: true }) { ToGame(); return null; }
         if (!Playing || _hub.OverGame.Whole) { Open(); return _whole; }
+        if (BarIsBetter) { InBar(); return null; }
         Small(() => _small.Bring());
         Used(whole: false);
+        if (_hub.Handheld.InXboxMode && !_failed && !_advised)
+        {
+            _advised = true; // once: they may not want it
+            Beside?.HidesTheGame("Para ver el juego detrás, pon el widget de Game Bar al día en «Ajustes» y deja «Abrirme desde Game Bar» en «sí».");
+        }
         return _small;
+    }
+    private WidgetModel? Beside => _small.DataContext as WidgetModel;
+    private void Talk() => Beside?.TalkNow();
+
+    /// <summary>In Xbox mode a window of ours hides the game, and what is in Game Bar does not.</summary>
+    private bool BarIsBetter => Bar is not null && !_failed && Playing && _hub.Handheld is { InXboxMode: true, OpensFromGameBar: true, Widget: { } there } && there >= GameBarWidget.WithPanel;
+
+    /// <summary>Has Game Bar bring the panel. If it does not come, the window does: whoever calls always gets one.</summary>
+    /// <param name="then">What it has been called for.</param>
+    private void InBar(Action? then = null)
+    {
+        _then = then ?? _then;
+        if (_bar.IsEnabled) return; // it is on its way, and asking again could close it
+        if (_whole.IsVisible) ToGame();
+        Bar!.Came = () =>
+        {
+            _failed = false;
+            if (!_bar.IsEnabled) return; // they have opened it themselves
+            _bar.Stop();
+            (_then, var now) = (null, _then);
+            Used(whole: false);
+            now?.Invoke();
+            CameInBar?.Invoke();
+        };
+        _bar.Start();
+        try { _hub.Handheld.ShowWidget(); }
+        catch (Exception e) when (Trouble.Expected(e)) { GiveUp(Trouble.Text(e)); }
+    }
+
+    private void GiveUp(string why)
+    {
+        _bar.Stop();
+        _failed = true;
+        (_then, var now) = (null, _then);
+        if (!Playing) return;
+        Small(() => _small.Bring(Game));
+        Beside?.HidesTheGame(why);
+        now?.Invoke();
     }
 
     /// <summary>Always there after this, as from Game Bar: who was in front may be that one, and the controls do not go back to it.</summary>
@@ -90,6 +145,7 @@ public sealed class Sizes
     public void Shrink()
     {
         var place = (_whole.DataContext as MainModel)?.Place;
+        if (BarIsBetter) { InBar(() => Beside?.Go(place)); return; }
         Small(() => _small.Bring(Game));
         (_small.DataContext as WidgetModel)?.Go(place);
         Used(whole: false);

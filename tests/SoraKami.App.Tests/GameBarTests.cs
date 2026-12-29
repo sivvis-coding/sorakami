@@ -276,6 +276,94 @@ public sealed class GameBarTests
         whole.Close();
     }
 
+    private static Sizes Xbox(Bar b, WidgetWindow small, MainWindow whole)
+    {
+        (b.S.Handheld.InXboxMode, b.S.Handheld.OpensFromGameBar) = (true, true);
+        return new(b.S.Hub, small, whole) { Bar = b.Panel, Game = () => 5 };
+    }
+    private static WidgetWindow Small(Bar b) => new() { DataContext = b.Model, Front = () => 5, GiveBack = _ => { } };
+
+    /// <summary>There a window of ours hides the game, so the buttons ask Game Bar for the panel (#68).</summary>
+    [AvaloniaTheory, InlineData(CallFor.Open), InlineData(CallFor.Talk)]
+    public void In_Xbox_mode_the_buttons_bring_it_inside_Game_Bar(CallFor what)
+    {
+        using var b = new Bar();
+        var (small, whole) = (Small(b), new MainWindow());
+        var sizes = Xbox(b, small, whole);
+        int asked = 0, came = 0;
+        b.S.Handheld.ShowsWidget = () => asked++;
+        sizes.CameInBar += () => came++;
+        b.Say(PanelSays.Size, 705, 1080, 150);
+        Assert.Null(sizes.Call(what));
+        Assert.Null(sizes.Call(what)); // in a hurry: asking twice could close it
+        Assert.Equal((1, 0, false, false), (asked, came, small.IsVisible, b.Model.OnAssistant));
+        b.Come();
+        Assert.Equal((1, false, what == CallFor.Talk), (came, small.IsVisible, b.Model.OnAssistant));
+        if (what == CallFor.Talk) return;
+        Assert.Null(sizes.Call(what)); // and away with it
+        Assert.Equal((1, 1), (asked, b.Left));
+        b.Say(PanelSays.Hidden);
+        b.Say(PanelSays.Shown); // by themselves, with the button of Xbox
+        Assert.Equal(1, came);
+    }
+
+    /// <summary>Whoever calls gets one, and knows why the game is not seen.</summary>
+    [AvaloniaFact]
+    public void If_Game_Bar_does_not_bring_it_the_window_comes()
+    {
+        using var b = new Bar();
+        var (small, whole) = (Small(b), new MainWindow());
+        var sizes = Xbox(b, small, whole);
+        int asked = 0;
+        b.S.Handheld.ShowsWidget = () => { asked++; throw new SoraKami.Games.PlayerException("Falta Game Bar."); };
+        sizes.Call(CallFor.Open);
+        Assert.True(small.IsVisible);
+        Assert.StartsWith("Falta Game Bar. En modo Xbox, Windows esconde el juego", b.Model.Toast);
+        small.Leave();
+        Assert.Same(small, sizes.Call(CallFor.Open)); // without waiting for it again
+        small.Leave();
+        b.Come(); // by themselves: it does work
+        Assert.Equal((1, 1), (asked, b.Came));
+        b.Say(PanelSays.Hidden);
+        b.S.Handheld.ShowsWidget = () => asked++;
+        Assert.Null(sizes.Call(CallFor.Open));
+        Assert.Equal((2, false), (asked, small.IsVisible));
+        small.Close();
+    }
+
+    [AvaloniaTheory, InlineData(false, true, "0.5.0.0", false), InlineData(true, false, "0.5.0.0", true), InlineData(true, true, "0.4.2.0", true), InlineData(true, true, null, true)]
+    public void Without_it_or_on_the_desktop_the_window_comes_as_always(bool xbox, bool wanted, string? widget, bool told)
+    {
+        using var b = new Bar();
+        var (small, whole) = (Small(b), new MainWindow());
+        var sizes = Xbox(b, small, whole);
+        (b.S.Handheld.InXboxMode, b.S.Handheld.OpensFromGameBar, b.S.Handheld.Widget) = (xbox, wanted, widget is null ? null : new(widget));
+        b.S.Handheld.ShowsWidget = () => Assert.Fail("It has been asked for");
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.Same(small, sizes.Call(CallFor.Open));
+            Assert.Equal(told && i == 0, b.Model.Toast.StartsWith("Para ver el juego detrás")); // once is enough
+            small.Leave();
+        }
+        small.Close();
+    }
+
+    /// <summary>From the whole window, on where they were.</summary>
+    [AvaloniaFact]
+    public void Making_it_small_in_Xbox_mode_is_for_Game_Bar_too()
+    {
+        using var b = new Bar();
+        b.S.Show();
+        var small = Small(b);
+        var sizes = Xbox(b, small, (MainWindow)b.S.Window!);
+        var asked = 0;
+        b.S.Handheld.ShowsWidget = () => asked++;
+        sizes.Shrink();
+        Assert.Equal((1, false, false), (asked, small.IsVisible, b.S.Window!.IsVisible));
+        b.Come();
+        Assert.True(b.Panel.IsShown);
+    }
+
     /// <summary>The key that closes Game Bar opens it.</summary>
     [AvaloniaFact]
     public void Two_quick_presses_of_B_go_back_once()

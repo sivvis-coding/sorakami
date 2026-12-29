@@ -157,6 +157,9 @@ public sealed class DemoHandheld : IHandheld
     /// <summary>What Windows does with it. By itself, nothing.</summary>
     public Func<string, string, bool> Installs { get; set; } = (_, _) => false;
     public Task<bool> InstallWidget(string package, string sha256) => Task.FromResult(Installs(package, sha256));
+    /// <summary>What comes of asking for it. By itself, nothing.</summary>
+    public Action ShowsWidget { get; set; } = () => { };
+    public void ShowWidget() => ShowsWidget();
     public bool InXboxMode { get; set; }
     public bool HasXboxMode { get; set; }
     /// <summary>Nothing newer, and nothing to change.</summary>

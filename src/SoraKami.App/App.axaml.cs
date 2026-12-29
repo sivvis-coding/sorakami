@@ -71,11 +71,12 @@ public sealed class App : Application
             var counter = new CounterWindow { DataContext = new CounterModel(hub, onScreen, () => widget.IsVisible || window.IsActive) };
             model.GameAsked += sizes.ToGame;
             model.SmallAsked += sizes.Shrink;
+            sizes.CameInBar += () => model.Settings.Came(DateTime.Now, front: true);
             var stop = new CancellationTokenSource();
             var summon = new Summon(() => hub.Calls);
             summon.Called += what => onScreen(() =>
             {
-                if (sizes.Call(what) is not { } brought) return; // it was to put it away
+                if (sizes.Call(what) is not { } brought) return; // it was to put it away, or Game Bar brings it
                 var when = DateTime.Now;
                 DispatcherTimer.RunOnce(() => // Windows takes a moment
                 {

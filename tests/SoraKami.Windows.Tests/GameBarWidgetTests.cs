@@ -20,6 +20,9 @@ public sealed class GameBarWidgetTests
         var bits = string.Concat(SHA256.HashData(Encoding.Unicode.GetBytes(identity.Attribute("Publisher")!.Value))[..8].Select(b => $"{b:b8}")) + "0";
         var publisher = string.Concat(bits.Chunk(5).Select(five => "0123456789abcdefghjkmnpqrstvwxyz"[Convert.ToInt32(new string(five), 2)]));
         Assert.Equal(GameBarWidget.Family, $"{identity.Attribute("Name")!.Value}_{publisher}");
+        // And Game Bar, by that, the program and the widget in it.
+        string Id(string of) => identity.Document!.Descendants().Single(e => e.Name.LocalName == of).Attribute("Id")!.Value;
+        Assert.Equal(GameBarWidget.Address, $"ms-gamebar://launchForeground/activate/{GameBarWidget.Family}_{Id("Application")}_{Id("AppExtension")}");
     }
 
     [Theory]

@@ -50,6 +50,8 @@ public sealed class GameBarPanel : IPadPlace
     public bool IsShown { get; private set; }
     /// <summary>The window of the panel has to go, because there is only one panel.</summary>
     public required Action Coming { get; init; }
+    /// <summary>It is there: the player sees it.</summary>
+    internal Action? Came { get; set; }
     /// <summary>Closes Game Bar, and the game is there. See <see cref="GoAway"/>.</summary>
     public required Action Leave { get; init; }
     internal TopLevel? Root => _root;
@@ -118,6 +120,7 @@ public sealed class GameBarPanel : IPadPlace
         _view?.IsVisible = true;
         _keys?.StartOver();
         _timer.Start();
+        Came?.Invoke();
     }
 
     /// <summary>Back to the game. Pressed twice in a hurry it is once: what closes Game Bar opens it too.</summary>
