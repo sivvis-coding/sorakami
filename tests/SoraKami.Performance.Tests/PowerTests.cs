@@ -105,6 +105,23 @@ public class PowerTests : InFolder
         Assert.Equal((13, false, null), (_asus.Watts, Guard().Changed, s.State.Watts));
     }
 
+    /// <summary>In Xbox mode it stops behind the panel, and does not come back at its best.</summary>
+    [Fact]
+    public void The_first_moment_after_the_panel_says_nothing_about_the_watts()
+    {
+        var s = Session(Saving);
+        Play(s, 12, needs: 10);
+        for (int i = 0; i < 3; i++)
+        {
+            s.Cover();
+            for (int t = 0; t < 4; t++) s.Away(panel: true);
+            s.Here();
+            for (int f = 0; f < 4; f++) s.Add(new("g", 1, 100, 5, 70, false));
+            Play(s, .5, needs: 10);
+            Assert.Equal(10, _asus.Watts);
+        }
+    }
+
     [Fact]
     public void With_another_mode_picked_meanwhile_the_watts_are_of_the_player()
     {

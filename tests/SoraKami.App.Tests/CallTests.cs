@@ -259,7 +259,7 @@ public class CallTests
         s.ShowWidget();
         (s.Front, s.Hidden) = (Stage.Shell, true);
         s.Panel.Look();
-        s.Handheld.Voice.Speed = 5;
+        s.Handheld.Voice.Speed = 1; // they go before they have said it
         s.Press(Pad.Y);
         s.Until(() => s.Handheld.Voice.IsOpen);
         s.Panel.Look();
@@ -273,8 +273,8 @@ public class CallTests
     }
 
     /// <summary>Looking at the panel is not going anywhere, although what is in front is Windows. A profile turns AFMF on each time that the game comes back.</summary>
-    [AvaloniaFact]
-    public void In_Xbox_mode_the_panel_does_not_make_a_choice_of_what_a_program_changes()
+    [AvaloniaTheory, InlineData(false), InlineData(true)]
+    public void In_Xbox_mode_the_panel_does_not_make_a_choice_of_what_a_program_changes(bool throughGameBar)
     {
         using var s = new Stage();
         var amd = s.Handheld.Amd;
@@ -286,6 +286,12 @@ public class CallTests
         var shell = s.Handheld.Running[^1] with { Id = 4242, Path = @"C:\Windows\explorer.exe" };
         for (int i = 0; i < 3; i++)
         {
+            if (throughGameBar) // a few seconds, until they find the button
+            {
+                s.Handheld.Running.Add(shell with { Id = 4243, Path = @"C:\Program Files\WindowsApps\GameBar.exe" });
+                for (int t = 0; t < 4; t++) s.Hub.Tick();
+                s.Handheld.Running.RemoveAt(s.Handheld.Running.Count - 1);
+            }
             s.ShowWidget();
             (s.Front, s.Hidden) = (Stage.Shell, true);
             s.Handheld.Running.Add(shell);
@@ -299,6 +305,29 @@ public class CallTests
             Play(31);
             Assert.False(amd.State.Afmf!.Value.On);
         }
+    }
+
+    /// <summary>A program has turned it on once more while they were playing, and they pick before anybody has looked again.</summary>
+    [AvaloniaFact]
+    public void Picking_the_FPS_as_the_panel_comes_does_not_keep_what_a_program_has_changed()
+    {
+        using var s = new Stage();
+        var (amd, game) = (s.Handheld.Amd, s.Hub.Games.First(g => g.Folder?.EndsWith("Full") == true));
+        amd.State = amd.State with { Afmf = new(true, 0) };
+        s.Hub.SetPlan(game, new(60, Driver: new(Afmf: new(false, 0))));
+        s.StartGame("Full");
+        for (int i = 0; i < 2; i++)
+        {
+            foreach (var f in s.Handheld.Play(61)) s.Hub.Session!.Add(f);
+            amd.State = amd.State with { Afmf = new(true, 0) };
+        }
+        foreach (var f in s.Handheld.Play(61)) s.Hub.Session!.Add(f);
+        Assert.True(amd.State.Afmf!.Value.On); // it is sent once for each time that they come
+        s.ShowWidget();
+        s.Widget.Game!.Performance.PickCommand.Execute("40");
+        s.Settle();
+        var kept = s.Hub.Saved(game.Profile.Id).Plan;
+        Assert.Equal((40, false, false), (kept.Target, kept.Driver?.Afmf?.On, amd.State.Afmf!.Value.On));
     }
 
     [AvaloniaTheory, InlineData(true, null), InlineData(false, 0)]

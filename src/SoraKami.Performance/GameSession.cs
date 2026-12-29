@@ -148,7 +148,9 @@ public sealed class GameSession
             GiveBack();
             (_watts, _enough) = (null, enough);
             Coming(); // with the plug, other programs put their own too
+            bool away = _elsewhere && Lent; // they still are, and nobody would notice again
             SetPlan(plan, limit: false);
+            _elsewhere |= away;
         }
     }
 
@@ -314,15 +316,28 @@ public sealed class GameSession
         lock (_lock)
         {
             if (_ended) return;
-            if (_covered && !covered) _windows.Clear(); // part of it was with the panel
+            if (_covered && !covered)
+            {
+                _windows.Clear(); // part of it was with the panel
+                _watts?.Again(); // and it may take a moment to go on as it was
+            }
             _covered = covered;
             Return();
         }
     }
     private bool _covered;
 
-    /// <summary>The panel has just come, and nobody will look until later.</summary>
-    public void Cover() { lock (_lock) _covered = true; }
+    /// <summary>The panel has just come, and nobody will look until later. They may have gone through Game Bar to open it: if all is still as the
+    /// plan says, they have changed nothing on the way, and what changes as they go back is not their choice.</summary>
+    public void Cover()
+    {
+        lock (_lock)
+        {
+            if (_ended) return;
+            (_covered, _resent) = (true, false); // and it is another time that they come
+            if (_elsewhere) Lost();
+        }
+    }
 
     // A notice may take the front for a moment, and the watts are not worth moving for that.
     private const int LooksToLend = 2;
@@ -502,8 +517,8 @@ public sealed class GameSession
         Apply(Again(lost));
         return true;
     }
-    /// <param name="was">If the limit has gone with them, that is what there is to tell first: it does not come back.</param>
-    private string SentAgain(Limiter was) => was != Limiter.Another && _limiter == Limiter.Another ? $"{NotOurs} Lo demás de AMD lo he puesto otra vez como lo tienes aquí."
+    /// <param name="was">If the limit that they asked for has gone with them, that is what there is to tell first: it does not come back.</param>
+    private string SentAgain(Limiter was) => was != Limiter.Another && _limiter == Limiter.Another && _plan is not { Target: null, Free: false } ? $"{NotOurs} Lo demás de AMD lo he puesto otra vez como lo tienes aquí."
         : "Otro programa ha cambiado los ajustes de AMD. Los he puesto otra vez como los tienes aquí. Si has sido tú, hazlo desde AMD Software: a la segunda vez los dejo así.";
     private string NotOurs => "Otro programa ha cambiado el límite de FPS, quizá AMD Software o Armoury Crate. Dejo de ajustarlo. " + (_plan.Target is null ? "Si lo quieres de vuelta, elige los FPS otra vez." : "Si lo quieres de vuelta, pulsa «Volver a ponerlo» en la pestaña de los FPS.");
     private const int WindowsToOpen = 2, WindowsToSee = PerMinute / 2; // reading them all takes a while
