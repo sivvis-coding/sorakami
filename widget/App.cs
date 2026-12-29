@@ -60,7 +60,7 @@ internal sealed partial class App : Application
         async Task<bool> Open(string link)
         {
             var to = new Uri(link); // nothing goes with it
-            try { return _widget is { } widget ? await widget.LaunchUriAsync(to) : await Windows.System.Launcher.LaunchUriAsync(to); }
+            try { return _widget is { } widget ? await widget.LaunchUriAsync(to) : await global::Windows.System.Launcher.LaunchUriAsync(to); }
             catch (Exception e) { told.Text = $"Detalle técnico: {e.GetType().Name}: {e.Message}"; return false; }
         }
         async void OpenClaude()
@@ -91,12 +91,12 @@ internal sealed partial class App : Application
         };
         if (_widget is { } bar)
         {
-            bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, panel.Beat);
-            bar.RequestedThemeChanged += async (_, _) => await panel.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => frame.RequestedTheme = bar.RequestedTheme);
+            bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, panel.Beat);
+            bar.RequestedThemeChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, () => frame.RequestedTheme = bar.RequestedTheme);
         }
         Window.Current.Activated += (_, e) =>
         {
-            if (e.WindowActivationState == Windows.UI.Core.CoreWindowActivationState.Deactivated) panel.Left();
+            if (e.WindowActivationState == global::Windows.UI.Core.CoreWindowActivationState.Deactivated) panel.Left();
             else if (there) panel.Focus(FocusState.Programmatic);
         };
 

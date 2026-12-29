@@ -35,7 +35,7 @@ public sealed class GameBarTests
         public T Find<T>(Func<T, bool> which) where T : Control => Panel.Root!.GetVisualDescendants().OfType<T>().First(c => c.IsEffectivelyVisible && which(c));
         public Button Button(string says) => Find<Button>(b => b.Content as string == says);
         public object? Focused => (Panel.Root!.FocusManager!.GetFocusedElement() as Button)?.Content;
-        public void Touch(Control c) { var at = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value; Say(PanelSays.Tap, (int)(at.X * 1.5), (int)(at.Y * 1.5)); }
+        public void Touch(Control c) { var at = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), Panel.Root!)!.Value; Say(PanelSays.Tap, (int)at.X, (int)at.Y); }
         public void Dispose() { Say(PanelSays.Hidden); _root.Close(); S.Dispose(); }
     }
 
@@ -54,6 +54,24 @@ public sealed class GameBarTests
         Assert.Equal(sent, b.Pictures.Count);
         b.Press(Pad.Down);
         Assert.True(b.Pictures.Count > sent); // another button is lit
+    }
+
+    /// <summary>Whatever the size of the letters in Windows, it is what would be seen in a window.</summary>
+    [AvaloniaTheory, InlineData(100), InlineData(150), InlineData(200)]
+    public void The_picture_is_what_would_be_seen(int scale)
+    {
+        using var b = new Bar();
+        b.Say(PanelSays.Size, 470 * scale / 100, 600 * scale / 100, scale);
+        b.Say(PanelSays.Shown);
+        b.Press(Pad.Down);
+        Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        using var seen = b.Panel.Root is Window w ? Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(w)! : throw new InvalidOperationException();
+        var (width, height, picture) = b.Pictures[^1];
+        Assert.Equal(new(width, height), seen.PixelSize);
+        var window = new byte[picture.Length];
+        using (var bits = seen.Lock()) for (int y = 0; y < height; y++) System.Runtime.InteropServices.Marshal.Copy(bits.Address + y * bits.RowBytes, window, y * width * 4, width * 4);
+        int apart = Enumerable.Range(0, width * height).Count(i => Math.Abs(window[i * 4 + 1] - picture[i * 4 + 1]) > 40); // green is in the middle in any order
+        Assert.True(apart < width * height / 200, $"{apart} of {width * height}");
     }
 
     /// <summary>A slow widget is not left behind with old pictures.</summary>
@@ -131,7 +149,7 @@ public sealed class GameBarTests
         b.Say(PanelSays.Size, width, height, scale);
         b.Say(PanelSays.Shown);
         Assert.Equal((width, height), (b.Pictures[^1].Width, b.Pictures[^1].Height));
-        Assert.Equal(units, b.Panel.Root!.Bounds.Width, .5);
+        Assert.Equal(units, b.Panel.Root!.GetVisualDescendants().OfType<WidgetView>().Single().Bounds.Width, 1.5); // whole dots
     }
 
     [AvaloniaTheory, InlineData(0, 0, 100), InlineData(-5, 900, 100), InlineData(30000, 900, 100), InlineData(700, 900, 0), InlineData(700, 900, -100)]

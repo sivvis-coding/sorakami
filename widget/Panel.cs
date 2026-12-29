@@ -19,7 +19,7 @@ namespace SoraKami.Widget;
 internal sealed partial class Panel : UserControl
 {
     private readonly Image _image = new() { Stretch = Stretch.Fill };
-    private readonly Grid _place = new() { Background = new SolidColorBrush(Windows.UI.Colors.Transparent), ManipulationMode = ManipulationModes.TranslateY | ManipulationModes.TranslateInertia };
+    private readonly Grid _place = new() { Background = new SolidColorBrush(global::Windows.UI.Colors.Transparent), ManipulationMode = ManipulationModes.TranslateY | ManipulationModes.TranslateInertia };
     private readonly DispatcherTimer _beat = new() { Interval = PanelAct.Each };
     private readonly SemaphoreSlim _writing = new(1);
     private readonly Func<bool> _seen;

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Embedding;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -29,7 +30,7 @@ public sealed class GameBarPanel : IPadPlace
     private PadKeys? _keys;
     private RenderTargetBitmap? _picture;
     private byte[] _last = [], _now = [];
-    private double _scale = 1;
+    private readonly LayoutTransformControl _size = new();
     private bool _sent; // and the widget has yet to say that it has it
 
     /// <param name="show">Takes a picture to the widget.</param>
@@ -71,18 +72,21 @@ public sealed class GameBarPanel : IPadPlace
             case PanelSays.Away: Model.Away(); break;
             case PanelSays.Press when Enum.IsDefined((Pad)act.A): _keys!.Tick((Pad)act.A); Look(); break;
             case PanelSays.Scroll: _keys!.Scroll(act.A); Look(); break;
-            case PanelSays.Tap: Touch(new(act.A / _scale, act.B / _scale)); Look(); break;
+            case PanelSays.Tap: Touch(new(act.A, act.B)); Look(); break;
         }
     }
 
     private void Fit(int width, int height, double scale)
     {
         if (width is < Least or > PanelPicture.Most || height is < Least or > PanelPicture.Most || !(scale is >= .5 and <= 8)) return;
-        _scale = Math.Min(scale, width / Wide); // in a narrower one it is all smaller, and nothing is cut
         Begin();
-        (_root!.Width, _root.Height) = (width / _scale, height / _scale);
+        // Each unit of the root is a dot, and what grows is what is in it: painted with more dots for each unit, Avalonia puts the letters
+        // of the buttons somewhere else. In a narrower one it is all smaller, and nothing is cut.
+        scale = Math.Min(scale, width / Wide);
+        _size.LayoutTransform = new ScaleTransform(scale, scale);
+        (_root!.Width, _root.Height) = (width, height);
         _picture?.Dispose();
-        _picture = new(new(width, height), new(96 * _scale, 96 * _scale));
+        _picture = new(new(width, height));
         (_last, _now, _sent) = ([], new byte[width * height * 4], false);
     }
 
@@ -91,7 +95,7 @@ public sealed class GameBarPanel : IPadPlace
         if (_root is not null) return;
         _root = _new();
         XYFocus.SetNavigationModes(_root, XYFocusNavigationModes.Enabled);
-        (_root.DataContext, _root.Content) = (Model, new WidgetView());
+        (_root.DataContext, _root.Content, _size.Child) = (Model, _size, new WidgetView());
         _keys = new(_root, this);
         Model.PropertyChanged += (_, c) => { if (c.PropertyName == nameof(Model.Hearing)) _keys.LastFocus = null; };
     }
