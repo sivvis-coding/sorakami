@@ -1,0 +1,157 @@
+{
+  "$schema": "../../schemas/game.schema.json",
+  "id": "crimson-moon",
+  "name": "Crimson Moon",
+  "exe": "CrimsonMoonNGSteam-Win64-Shipping.exe",
+  "steamAppId": 4317690,
+  "antiCheat": "unknown",
+  "settings": {
+    "path": "%LOCALAPPDATA%/CrimsonMoonNG/Saved/Config/Windows/GameUserSettings.ini",
+    "format": "ini",
+    "options": {
+      "displayMode": {
+        "key": "/Script/CrimsonMoonNG.CMLocalMachineSettings/FullscreenMode",
+        "values": [
+          "0",
+          "1"
+        ],
+        "on": "1",
+        "off": "0"
+      },
+      "vsync": {
+        "key": "/Script/CrimsonMoonNG.CMLocalMachineSettings/bUseVSync",
+        "values": [
+          "False",
+          "True"
+        ],
+        "on": "True",
+        "off": "False"
+      },
+      "renderScale": {
+        "key": "ScalabilityGroups/sg.ResolutionQuality",
+        "min": 60,
+        "max": 100,
+        "step": 5
+      },
+      "globalIllumination": {
+        "key": "ScalabilityGroups/sg.GlobalIlluminationQuality",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "shadows": {
+        "key": "ScalabilityGroups/sg.ShadowQuality",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reflections": {
+        "key": "ScalabilityGroups/sg.ReflectionQuality",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "effects": {
+        "key": "ScalabilityGroups/sg.EffectsQuality",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "textures": {
+        "key": "ScalabilityGroups/sg.TextureQuality",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "drawDistance": {
+        "key": "ScalabilityGroups/sg.ViewDistanceQuality",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      }
+    }
+  },
+  "recipes": {
+    "blurry": [
+      {
+        "title": "No bajes la resolución interna del 70 %",
+        "why": "Por debajo, el juego dibuja una imagen muy pequeña y la estira. Una guía de PC da el 70 % para equipos justos. Cámbiala en la escala de resolución del juego o en «Más opciones».",
+        "source": "https://allthings.how/crimson-moon-best-graphics-settings-for-max-fps-on-pc-and-steam-deck/"
+      },
+      {
+        "title": "Sube la resolución interna al 100 %",
+        "why": "Si te sobran FPS, es lo que más nitidez da. Es el valor que usa una prueba en Steam Machine, que es más potente que esta consola.",
+        "set": {
+          "renderScale": "100"
+        },
+        "when": {
+          "realFpsAtLeast": 60
+        },
+        "source": "https://steammachinelife.com/crimson-moon-steam-machine-settings/"
+      },
+      {
+        "title": "Quita el desenfoque de movimiento",
+        "why": "Emborrona la imagen al girar la cámara. Se apaga en los gráficos del juego.",
+        "source": "https://steammachinelife.com/crimson-moon-steam-machine-settings/"
+      },
+      {
+        "title": "Prueba FSR en el menú del juego",
+        "why": "Está en los gráficos, en el escalador. Empieza por Calidad y, si te faltan FPS, baja a Equilibrado.",
+        "source": "https://steammachinelife.com/crimson-moon-steam-machine-settings/"
+      }
+    ],
+    "stutter": [
+      {
+        "title": "Descarga a la gráfica",
+        "why": "Pone al mínimo la iluminación global, las sombras, los reflejos y los efectos, como la guía de PC para equipos justos.",
+        "set": {
+          "globalIllumination": "0",
+          "shadows": "0",
+          "reflections": "0",
+          "effects": "0"
+        },
+        "when": {
+          "limitedBy": "gpu"
+        },
+        "source": "https://allthings.how/crimson-moon-best-graphics-settings-for-max-fps-on-pc-and-steam-deck/"
+      },
+      {
+        "title": "Dibuja menos a lo lejos",
+        "why": "Menos objetos lejanos es menos trabajo para el procesador. La misma guía la pone en Cerca.",
+        "set": {
+          "drawDistance": "0"
+        },
+        "when": {
+          "limitedBy": "cpu"
+        },
+        "source": "https://allthings.how/crimson-moon-best-graphics-settings-for-max-fps-on-pc-and-steam-deck/"
+      },
+      {
+        "title": "Prueba con 30 FPS",
+        "why": "En Steam Deck, con todo al mínimo, un jugador apenas llegaba a 30. Un límite que se cumple se nota más suave que uno que sube y baja.",
+        "when": {
+          "realFpsBelow": 40
+        },
+        "source": "https://steamcommunity.com/app/4317690/discussions/0/582807145029888545/"
+      }
+    ]
+  }
+}
