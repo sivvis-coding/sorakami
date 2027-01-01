@@ -47,7 +47,7 @@ public class GameSessionTests : InFolder
     public void Holds_the_choice_lowers_it_when_needed_and_leaves_the_driver_as_it_was()
     {
         var before = _amd.Now;
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Assert.Equal(new Setting(true, 60), _amd.Now.Cap);
         Play(s, 47, 21);
         Assert.Equal(new Setting(true, 40), _amd.Now.Cap);
@@ -62,7 +62,7 @@ public class GameSessionTests : InFolder
     public void The_limit_that_another_program_has_just_put_back_is_not_taken_for_a_choice_when_something_else_changes(bool plugged)
     {
         var was = _amd.Now.Cap;
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         Play(s, 40, 20);
         if (!plugged)
         {
@@ -70,24 +70,24 @@ public class GameSessionTests : InFolder
             s.Here();
         }
         _amd.Now = _amd.Now with { Cap = was };
-        if (plugged) s.Turn(new(40), null); else s.SetPlan(new(40, Saving: true), limit: false);
+        if (plugged) s.Turn(new(40, Auto: true), null); else s.SetPlan(new(40, Auto: true, Saving: true), limit: false);
         Assert.Equal((true, new Setting(true, 40)), (s.Limits, _amd.Now.Cap!.Value));
     }
 
-    private static readonly GamePlan Sharp = new(60, Driver: new(Ris: new(true, 50)));
+    private static readonly GamePlan Sharp = new(60, Auto: true, Driver: new(Ris: new(true, 50)));
 
     [Fact]
     public void Changing_something_else_leaves_the_limit_where_it_was()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Play(s, 47, 21);
         s.SetPlan(Sharp, limit: false);
         Assert.Equal((40, new Setting(true, 40), new Setting(true, 50)), (s.State.Cap, _amd.Now.Cap!.Value, _amd.Now.Ris!.Value));
         Assert.Equal((true, 0), (s.State.Stats.Frames > 0, s.WithThis.Frames)); // the numbers are still there, but say nothing about it
-        s.SetPlan(new(60), limit: false, back: true);
+        s.SetPlan(new(60, Auto: true), limit: false, back: true);
         Assert.Equal((40, new Setting(true, 40), new Setting(true, 30)), (s.State.Cap, _amd.Now.Cap!.Value, _amd.Now.Ris!.Value));
         Assert.True(s.WithThis.Frames > 0);
-        s.SetPlan(new(45), limit: false); // unless it is the limit
+        s.SetPlan(new(45, Auto: true), limit: false); // unless it is the limit
         Assert.Equal((45, 0), (s.State.Cap, s.State.Stats.Frames));
         Play(s, 35, 21);
         s.SetPlan(new(45, Auto: false), limit: false); // or who looks after it
@@ -97,14 +97,14 @@ public class GameSessionTests : InFolder
     [Theory, InlineData(6), InlineData(0)] // nobody measures while the panel is open, so nobody has noticed
     public void The_limit_of_another_program_is_only_taken_back_when_the_player_asks_for_one(double seconds)
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Play(s, 60, 11);
         _amd.Now = _amd.Now with { Cap = new(true, 90) };
         Play(s, 80, seconds);
         s.SetPlan(Sharp, limit: false);
-        s.SetPlan(new(60), limit: false, back: true);
+        s.SetPlan(new(60, Auto: true), limit: false, back: true);
         Assert.Equal((new Setting(true, 90), false, null), (_amd.Now.Cap!.Value, s.Limits, s.Lately()));
-        s.SetPlan(new(60));
+        s.SetPlan(new(60, Auto: true));
         Assert.Equal((new Setting(true, 60), true), (_amd.Now.Cap!.Value, s.Limits));
         Assert.NotNull(s.Lately());
         Assert.Equal(60, s.WithThis.AvgFps, 0); // and what was measured with the other one does not count
@@ -113,7 +113,7 @@ public class GameSessionTests : InFolder
     [Theory, InlineData(6), InlineData(0)]
     public void Going_back_to_when_another_program_had_the_limit_gives_it_back(double seconds)
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         _amd.Now = _amd.Now with { Cap = new(true, 90) };
         Play(s, 80, seconds);
         Limited(40, 40, ours: true, limit: false);
@@ -163,7 +163,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Each_limit_is_measured_by_itself()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Play(s, 47, 16); // three windows, and it comes down
         Play(s, 40, 136);
         var lately = s.Lately()!;
@@ -174,7 +174,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void It_is_too_soon_to_tell_while_the_limit_is_about_to_go_up()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Play(s, 47, 16);
         Assert.NotNull(s.Lately());
         for (int i = 0; i < 40 * 11; i++) s.Add(new("g", 1, 25, 5, 8, false)); // it could do 125
@@ -200,7 +200,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void A_driver_that_does_not_answer_is_no_reason_to_stop_measuring()
     {
-        var s = Session(new(null));
+        var s = Session(new(null, Auto: true));
         _amd.Deaf = true;
         Play(s, 50, 70);
         Assert.Equal((50, null), (Math.Round(s.State.Stats.AvgFps), s.Lately()));
@@ -219,12 +219,12 @@ public class GameSessionTests : InFolder
     {
         var s = Session(Sharp);
         _amd.HideRis = true;
-        s.SetPlan(new(60), limit: false, back: true);
+        s.SetPlan(new(60, Auto: true), limit: false, back: true);
         Assert.Contains("El driver no me deja leer", s.Failed);
         Play(s, 47, 21);
         Assert.Equal(new Setting(true, 40), _amd.Now.Cap);
         _amd.HideRis = false;
-        s.SetPlan(new(60), limit: false, back: true);
+        s.SetPlan(new(60, Auto: true), limit: false, back: true);
         Assert.Equal((null, new Setting(true, 30)), (s.Failed, _amd.Now.Ris!.Value));
     }
 
@@ -309,14 +309,14 @@ public class GameSessionTests : InFolder
     {
         var s = Session(Sharp);
         _amd.Refuse = true;
-        s.SetPlan(new(60), limit: false, back: true);
+        s.SetPlan(new(60, Auto: true), limit: false, back: true);
         Assert.Equal(("no", 50), (s.Failed, _amd.Now.Ris!.Value.Value));
         _amd.Refuse = false;
-        s.SetPlan(new(30)); // something else, by hand
+        s.SetPlan(new(30, Auto: true)); // something else, by hand
         Assert.Equal((null, new(true, 30), new(true, 30)), (s.Failed, _amd.Now.Cap!.Value, _amd.Now.Ris!.Value));
         _amd.Now = _amd.Now with { Ris = new(true, 70) };
-        s.SetPlan(new(40, Driver: new(Ris: new(true, 20))));
-        s.SetPlan(new(40)); // nobody has asked for anything to go back this time
+        s.SetPlan(new(40, Auto: true, Driver: new(Ris: new(true, 20))));
+        s.SetPlan(new(40, Auto: true)); // nobody has asked for anything to go back this time
         Assert.Equal(new Setting(true, 20), _amd.Now.Ris!.Value);
     }
 
@@ -324,7 +324,7 @@ public class GameSessionTests : InFolder
     public void What_was_left_behind_goes_back_when_the_next_one_starts()
     {
         Session(Sharp); // the driver did not obey when it ended, nor when the app started again
-        Session(new(40));
+        Session(new(40, Auto: true));
         Assert.Equal((new(true, 40), new(true, 30)), (_amd.Now.Cap!.Value, _amd.Now.Ris!.Value));
     }
 
@@ -367,9 +367,9 @@ public class GameSessionTests : InFolder
     public void A_value_the_driver_refuses_does_not_leave_the_previous_limit_behind()
     {
         var before = _amd.Now;
-        var s = Session(new(30));
+        var s = Session(new(30, Auto: true));
         _amd.RefuseCap = 20;
-        s.SetPlan(new(20));
+        s.SetPlan(new(20, Auto: true));
         Assert.Equal(new Setting(true, 30), _amd.Now.Cap);
         s.End();
         Assert.Equal(before, _amd.Now);
@@ -379,9 +379,9 @@ public class GameSessionTests : InFolder
     public void An_option_that_cannot_be_read_is_put_back_the_next_time()
     {
         var before = _amd.Now;
-        var s = Session(new(30));
+        var s = Session(new(30, Auto: true));
         _amd.HideCap = true;
-        s.SetPlan(new(30, Driver: new(Ris: new(true, 50)))); // whatever is done meanwhile
+        s.SetPlan(new(30, Auto: true, Driver: new(Ris: new(true, 50)))); // whatever is done meanwhile
         s.End();
         Assert.True(Guard().Changed);
         _amd.HideCap = false;
@@ -398,7 +398,7 @@ public class GameSessionTests : InFolder
     {
         File.WriteAllText(Path.Combine(_root, "file"), "");
         var before = _amd.Now;
-        var s = Session(new(30), new(_amd, Path.Combine(_root, "file", "undo.json")));
+        var s = Session(new(30, Auto: true), new(_amd, Path.Combine(_root, "file", "undo.json")));
         Assert.Equal(before, _amd.Now);
         Assert.Contains("no lo toco", s.State.Message);
         Play(s, 60, 6); // and it keeps measuring
@@ -408,7 +408,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void A_while_in_another_window_does_not_lower_the_limit()
     {
-        var s = Session(new(120));
+        var s = Session(new(120, Auto: true));
         Play(s, 118, 11);
         for (int i = 0; i < 60; i++) { Play(s, 31, 2); s.Away(); }
         Play(s, 118, 11);
@@ -426,7 +426,7 @@ public class GameSessionTests : InFolder
     public void No_limit_lifts_the_one_that_was_there()
     {
         _amd.Now = _amd.Now with { Cap = new(true, 45) };
-        var s = Session(new(null, Free: true));
+        var s = Session(new(null, Auto: true, Free: true));
         Assert.False(_amd.Now.Cap!.Value.On);
         s.End();
         Assert.Equal(new Setting(true, 45), _amd.Now.Cap);
@@ -452,7 +452,7 @@ public class GameSessionTests : InFolder
     public void Going_back_to_not_having_asked_brings_it_back(bool limit)
     {
         _amd.Now = _amd.Now with { Cap = new(true, 60) };
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         Assert.Equal(new Setting(true, 40), _amd.Now.Cap);
         s.SetPlan(new(), limit, back: true);
         Assert.Equal((new Setting(true, 60), 60, false), (_amd.Now.Cap!.Value, s.State.Cap, s.Limits));
@@ -461,7 +461,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void What_was_left_by_a_crash_is_not_taken_for_theirs()
     {
-        Session(new(40)); // never ended
+        Session(new(40, Auto: true)); // never ended
         var s = Session(new());
         Assert.Equal((false, true), (_amd.Now.Cap!.Value.On, s.Limits));
     }
@@ -469,7 +469,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void On_another_screen_the_steps_are_others()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         s.OnScreen(60);
         Assert.Equal(new Setting(true, 60), _amd.Now.Cap);
         Play(s, 47, 21);
@@ -483,7 +483,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Another_screen_is_no_reason_to_touch_the_limit_of_somebody_else()
     {
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         _amd.Now = _amd.Now with { Cap = new(true, 30) }; // and nothing is being measured
         s.OnScreen(60);
         Assert.Equal((new Setting(true, 30), false), (_amd.Now.Cap!.Value, s.Limits));
@@ -493,7 +493,7 @@ public class GameSessionTests : InFolder
     public void A_crash_is_repaired_the_next_time()
     {
         var before = _amd.Now;
-        Session(new(40, Driver: new(Afmf: new(true, 0)))); // never ended
+        Session(new(40, Auto: true, Driver: new(Afmf: new(true, 0)))); // never ended
         Assert.True(_amd.Now.Afmf!.Value.On);
         Assert.True(Guard().Changed);
         Guard().Restore();
@@ -549,7 +549,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Stops_fighting_if_another_program_moves_the_limit()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         _amd.Now = _amd.Now with { Cap = new(true, 50) };
         Play(s, 35, 40);
         Assert.Equal((new Setting(true, 50), 50), (_amd.Now.Cap!.Value, s.State.Cap));
@@ -561,7 +561,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Once_the_limit_is_of_somebody_else_it_stays_so_whatever_they_put_later()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         _amd.Now = _amd.Now with { Cap = new(true, 90) }; // in the panel of AMD
         Play(s, 60, 6);
         Assert.False(s.Limits); // it has noticed, and has told the player that it leaves it alone
@@ -574,20 +574,20 @@ public class GameSessionTests : InFolder
     [Fact]
     public void After_the_driver_has_refused_the_limit_of_somebody_else_is_still_theirs()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         _amd.Refuse = true;
-        s.SetPlan(new(60, Driver: new(Ris: new(true, 50))), limit: false);
+        s.SetPlan(new(60, Auto: true, Driver: new(Ris: new(true, 50))), limit: false);
         Assert.Equal("no", s.Failed);
         _amd.Refuse = false;
         _amd.Now = _amd.Now with { Cap = new(true, 90) }; // so they do it themselves
-        s.SetPlan(new(60, Driver: new(Ris: new(true, 50))), limit: false);
+        s.SetPlan(new(60, Auto: true, Driver: new(Ris: new(true, 50))), limit: false);
         Assert.Equal((new Setting(true, 90), false), (_amd.Now.Cap!.Value, s.Limits));
     }
 
     [Fact]
     public void Tells_the_player_why_it_stopped()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Play(s, 60, 11); // in the middle of the game, so it is not because the player has come to it
         _amd.Now = _amd.Now with { Cap = new(false, 60) };
         for (int i = 0; i < 3; i++)
@@ -599,7 +599,7 @@ public class GameSessionTests : InFolder
         s.SetPlan(Sharp, limit: false);
         Assert.StartsWith("Otro programa", s.State.Message);
         Assert.Null(s.Lately()); // nor could it tell how the game runs with one limit and with another
-        s.SetPlan(new(60)); // choosing again takes it back
+        s.SetPlan(new(60, Auto: true)); // choosing again takes it back
         Assert.Equal((true, ""), (_amd.Now.Cap!.Value.On, s.State.Message));
     }
 
@@ -607,12 +607,12 @@ public class GameSessionTests : InFolder
     public void A_driver_that_refuses_does_not_stop_the_measuring()
     {
         _amd.Refuse = true;
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Assert.Equal(("no", "no", null), (s.State.Message, s.Failed, s.State.Cap)); // nobody limits it
         Play(s, 50, 6);
         Assert.Equal((50, null, "no"), (Math.Round(s.State.Stats.AvgFps), s.Lately(), s.State.Message));
         _amd.Refuse = false;
-        s.SetPlan(new(60), limit: false);
+        s.SetPlan(new(60, Auto: true), limit: false);
         Assert.Equal((null, "", new Setting(true, 60)), (s.Failed, s.State.Message, _amd.Now.Cap!.Value));
     }
 
@@ -629,9 +629,9 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Only_sessions_long_enough_are_remembered()
     {
-        var s = Session(new(null)); Play(s, 60, 60); s.End();
+        var s = Session(new(null, Auto: true)); Play(s, 60, 60); s.End();
         Assert.Empty(Log.Read("G"));
-        s = Session(new(null)); Play(s, 60, 150); s.End(); s.End();
+        s = Session(new(null, Auto: true)); Play(s, 60, 150); s.End(); s.End();
         Assert.Equal(60, Assert.Single(Log.Read("G")).Stats.AvgFps, 0);
     }
 
@@ -652,7 +652,7 @@ public class GameSessionTests : InFolder
     public void Ten_times_that_the_game_brings_back_the_limit_of_before_ours_goes_in_again()
     {
         _amd.Now = _amd.Now with { Cap = None };
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         for (int i = 0; i < 10; i++)
         {
             s.Away();
@@ -673,7 +673,7 @@ public class GameSessionTests : InFolder
     public void Whoever_insists_or_puts_another_one_keeps_it(bool insists)
     {
         _amd.Now = _amd.Now with { Cap = None };
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         s.Away();
         s.Here();
         var theirs = insists ? None : new(true, 90);
@@ -696,12 +696,12 @@ public class GameSessionTests : InFolder
     public void The_limit_that_the_player_picks_goes_in_although_the_driver_says_that_it_is_there()
     {
         _amd.Now = _amd.Now with { Cap = None };
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         _amd.Stale = _amd.Now.Cap;
         _amd.Now = _amd.Now with { Cap = None }; // by another program
-        s.SetPlan(new(60), limit: false); // something else has been chosen, so nobody asks for the limit
+        s.SetPlan(new(60, Auto: true), limit: false); // something else has been chosen, so nobody asks for the limit
         Assert.Equal(None, _amd.Now.Cap);
-        s.SetPlan(new(60));
+        s.SetPlan(new(60, Auto: true));
         Assert.Equal((new Setting(true, 60), true), (_amd.Now.Cap!.Value, s.Limits));
         s.End();
         Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed)); // and it is not taken for what there was before
@@ -712,7 +712,7 @@ public class GameSessionTests : InFolder
     {
         _amd.Now = _amd.Now with { Cap = None };
         _amd.Stale = new(true, 60);
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Assert.Equal((0, None), (_amd.Writes.Count, _amd.Now.Cap!.Value));
         s.End();
         Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed));
@@ -721,7 +721,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void When_the_limit_goes_down_nobody_says_that_the_game_is_over_it()
     {
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         List<LiveState> seen = [];
         s.Changed += seen.Add;
         Play(s, 50, 36);
@@ -733,7 +733,7 @@ public class GameSessionTests : InFolder
     public void In_the_middle_of_the_game_it_is_somebody_who_has_chosen_it()
     {
         _amd.Now = _amd.Now with { Cap = None };
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         Play(s, 40, 11);
         _amd.Now = _amd.Now with { Cap = None };
         Play(s, 56, 6);
@@ -744,13 +744,13 @@ public class GameSessionTests : InFolder
     public void What_goes_back_is_what_there_was_before_the_first_choice(bool chosenAgain)
     {
         _amd.Now = _amd.Now with { Cap = None };
-        var s = Session(new(60));
+        var s = Session(new(60, Auto: true));
         Play(s, 60, 11);
         _amd.Now = _amd.Now with { Cap = None }; // with the game in front, that of its profile
         Play(s, 56, 6);
         Assert.False(s.Limits);
         _amd.Now = _amd.Now with { Cap = new(true, 60) }; // and in the panel, ours is back
-        if (chosenAgain) s.SetPlan(new(40));
+        if (chosenAgain) s.SetPlan(new(40, Auto: true));
         s.End();
         Assert.Equal((None, false), (_amd.Now.Cap!.Value, Guard().Changed));
     }
@@ -758,12 +758,12 @@ public class GameSessionTests : InFolder
     [Fact]
     public void A_game_well_over_the_limit_is_not_doing_as_it_is_told()
     {
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         Play(s, 115, 6);
         Assert.Equal((40, false), (s.State.Cap, s.State.Ignored)); // it may not have noticed yet
         Play(s, 115, 5);
         Assert.True(s.State.Ignored);
-        s.SetPlan(new(60));
+        s.SetPlan(new(60, Auto: true));
         Assert.False(s.State.Ignored); // another limit, and nobody knows yet
         Play(s, 115, 11);
         Assert.True(s.State.Ignored);
@@ -782,7 +782,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Says_how_the_game_has_the_screen_as_it_is_now()
     {
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         Play(s, 40, 6);
         Assert.Equal(ScreenMode.Unknown, s.State.Screen);
         foreach (var mode in new[] { ScreenMode.Window, ScreenMode.Exclusive })
@@ -795,7 +795,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Once_seen_to_escape_in_a_window_it_stays_seen()
     {
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         void Run(double fps, ScreenMode mode, double seconds = 11) { for (double t = 0; t < seconds * 1000; t += 1000 / fps) s.Add(new("g", 1, 1000 / fps, 5, 5, false, mode)); }
         Run(115, ScreenMode.Unknown);
         Assert.Equal((true, false), (s.State.Ignored, s.Escapes)); // nobody knows why
@@ -806,7 +806,7 @@ public class GameSessionTests : InFolder
         Run(40, ScreenMode.Exclusive);
         Assert.False(s.Escapes);
         Run(115, ScreenMode.Window);
-        s.SetPlan(new(60));
+        s.SetPlan(new(60, Auto: true));
         Assert.False(s.Escapes);
     }
 
@@ -814,7 +814,7 @@ public class GameSessionTests : InFolder
     [Theory, InlineData(false), InlineData(true)]
     public void What_a_hidden_game_does_is_not_that_it_ignores_the_limit(bool looked)
     {
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         Play(s, 40, 11);
         s.Cover();
         if (looked) s.Away();
@@ -830,7 +830,7 @@ public class GameSessionTests : InFolder
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
         var before = _amd.Now;
-        var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
+        var s = Session(new(40, Auto: true, Driver: new(Afmf: new(false, 0))));
         int sent = s.Sent;
         void Back() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
         Back(); // the driver has something else for this game
@@ -882,7 +882,7 @@ public class GameSessionTests : InFolder
     public void What_the_player_goes_to_change_twice_is_a_choice()
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
-        var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
+        var s = Session(new(40, Auto: true, Driver: new(Afmf: new(false, 0))));
         Play(s, 40, 11);
         void Change()
         {
@@ -905,7 +905,7 @@ public class GameSessionTests : InFolder
     public void What_a_program_puts_back_twice_is_still_not_a_choice(int first)
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
-        var s = Session(new(40, Driver: new(Afmf: new(false, 0))));
+        var s = Session(new(40, Auto: true, Driver: new(Afmf: new(false, 0))));
         void Back() => _amd.Now = _amd.Now with { Afmf = new(true, 0) };
         if (first > 10) Play(s, 40, 31);
         Back();
@@ -946,7 +946,7 @@ public class GameSessionTests : InFolder
     public void What_the_player_has_changed_on_the_way_to_the_panel_is_still_a_choice()
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
-        var s = Session(new(60, Driver: new(Afmf: new(false, 0))));
+        var s = Session(new(60, Auto: true, Driver: new(Afmf: new(false, 0))));
         Play(s, 60, 16);
         foreach (bool stays in new[] { false, true })
         {
@@ -1018,10 +1018,10 @@ public class GameSessionTests : InFolder
     public void What_is_sent_over_is_told_although_the_plan_is_another()
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0) };
-        var s = Session(new(60, Driver: new(Afmf: new(false, 0), Ris: new(true, 50))));
+        var s = Session(new(60, Auto: true, Driver: new(Afmf: new(false, 0), Ris: new(true, 50))));
         Play(s, 60, 16);
         _amd.Now = _amd.Now with { Afmf = new(true, 0), Ris = new(true, 80) };
-        s.SetPlan(new(40, Driver: new(Afmf: new(false, 0))));
+        s.SetPlan(new(40, Auto: true, Driver: new(Afmf: new(false, 0))));
         Assert.False(_amd.Now.Afmf!.Value.On);
         Assert.StartsWith("Otro programa ha cambiado los ajustes de AMD", s.State.Message);
     }
@@ -1030,7 +1030,7 @@ public class GameSessionTests : InFolder
     public void On_another_screen_what_a_profile_has_changed_with_its_limit_goes_back_too()
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = None };
-        var s = Session(new(60, Driver: new(Afmf: new(false, 0)))); // and nobody measures
+        var s = Session(new(60, Auto: true, Driver: new(Afmf: new(false, 0)))); // and nobody measures
         _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, 90) };
         s.OnScreen(60);
         Assert.Equal((false, new Setting(true, 90), false), (_amd.Now.Afmf!.Value.On, _amd.Now.Cap!.Value, s.Limits));
@@ -1043,7 +1043,7 @@ public class GameSessionTests : InFolder
     {
         _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = None };
         var before = _amd.Now;
-        var s = Session(new(60, Driver: new(Afmf: new(false, 0))));
+        var s = Session(new(60, Auto: true, Driver: new(Afmf: new(false, 0))));
         Play(s, 60, 41); // the first moments are long gone
         _amd.Now = _amd.Now with { Afmf = new(true, 0), Cap = new(true, 90) };
         string? told = null;
@@ -1058,7 +1058,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void As_the_game_opens_a_new_choice_is_still_respected()
     {
-        var s = Session(new(40, Driver: new(Ris: new(true, 50))));
+        var s = Session(new(40, Auto: true, Driver: new(Ris: new(true, 50))));
         _amd.Now = _amd.Now with { Ris = new(true, 80) }; // neither ours nor the one from before
         Play(s, 40, 11);
         Assert.Equal(new Setting(true, 80), _amd.Now.Ris);
@@ -1067,7 +1067,7 @@ public class GameSessionTests : InFolder
     [Fact]
     public void With_the_panel_over_it_nobody_says_that_a_game_ignores_the_limit()
     {
-        var s = Session(new(40));
+        var s = Session(new(40, Auto: true));
         void Run(double fps, double seconds) { for (double t = 0; t < seconds * 1000; t += 1000 / fps) s.Add(new("g", 1, 1000 / fps, 5, 5, false, ScreenMode.Window)); }
         s.Here(covered: true);
         Run(115, 21);
@@ -1087,10 +1087,10 @@ public class GameSessionTests : InFolder
     [Fact]
     public void Nobody_ignores_a_limit_that_is_not_there()
     {
-        var s = Session(new(null, Free: true));
+        var s = Session(new(null, Auto: true, Free: true));
         Play(s, 115, 21);
         Assert.False(s.State.Ignored);
-        s = Session(new(40));
+        s = Session(new(40, Auto: true));
         _amd.Now = _amd.Now with { Cap = new(true, 1000) }; // another program
         Play(s, 115, 31);
         Assert.Equal((false, false), (s.State.Ours, s.State.Ignored));

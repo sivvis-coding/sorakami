@@ -2,11 +2,11 @@ namespace SoraKami.Performance;
 
 /// <summary>What the player wants for one game. Remembered between sessions.</summary>
 /// <param name="Target">FPS, or null for no limit.</param>
-/// <param name="Auto">Lower the limit when the game cannot hold it, and raise it back when it can.</param>
+/// <param name="Auto">Lower the limit when the game cannot hold it, and raise it back when it can. Only if the player turns it on.</param>
 /// <param name="Driver">Driver options to use only while this game is open.</param>
 /// <param name="Saving">Take away the watts that the game does not need to hold its limit.</param>
 /// <param name="Free">They have asked for no limit. Without it, and without a target, the one that they have elsewhere stays.</param>
-public sealed record GamePlan(int? Target = null, bool Auto = true, DriverState? Driver = null, bool Free = false, bool Saving = false)
+public sealed record GamePlan(int? Target = null, bool Auto = false, DriverState? Driver = null, bool Free = false, bool Saving = false)
 {
     public GamePlan At(int? fps) => this with { Target = fps, Free = fps is null };
 

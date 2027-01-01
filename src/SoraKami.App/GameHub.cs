@@ -79,7 +79,7 @@ public sealed record Enough(int Fps, int Watts);
 /// <summary>What is not the same with the battery as with the charger.</summary>
 public sealed record PowerChoice(int? Target, bool Auto, bool Free, bool Saving, GamePlan? Before, PlayMode? Mode, DateTimeOffset? Since, Enough? Enough)
 {
-    public static PowerChoice None { get; } = new(null, true, false, false, null, null, null, null);
+    public static PowerChoice None { get; } = new(null, false, false, false, null, null, null, null);
     public PowerChoice At(int? fps) => this with { Target = fps, Free = fps is null };
     public PowerChoice Undone() => this with { Target = (Before ?? new(Target)).Target, Free = Before?.Free ?? Free, Before = null, Saving = false, Mode = null };
 }

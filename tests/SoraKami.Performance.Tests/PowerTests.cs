@@ -18,7 +18,7 @@ public class PowerTests : InFolder
 
     private readonly FakePower _asus = new();
     private PowerGuard Guard(TimeSpan? patience = null) => new(_asus, Path.Combine(_root, "power.json"), patience ?? TimeSpan.FromMinutes(1));
-    private static readonly GamePlan Saving = new(60, Saving: true);
+    private static readonly GamePlan Saving = new(60, Auto: true, Saving: true);
 
     private GameSession Session(GamePlan plan, (int, int)? enough = null, TimeSpan? patience = null)
     {
@@ -100,7 +100,7 @@ public class PowerTests : InFolder
         Play(s, 3, needs: 20);
         Assert.InRange(_asus.Watts, 7, 13); // with a lower limit it may do with fewer
         s.End();
-        s = Session(new(60));
+        s = Session(new(60, Auto: true));
         Play(s, 3, needs: 5);
         Assert.Equal((13, false, null), (_asus.Watts, Guard().Changed, s.State.Watts));
     }
@@ -165,7 +165,7 @@ public class PowerTests : InFolder
         s.Away();
         s.Away();
         (_asus.Now, _asus.Watts) = (2, 13);
-        s.SetPlan(new(40, Saving: true)); // from somewhere else, and the player is still away
+        s.SetPlan(new(40, Auto: true, Saving: true)); // from somewhere else, and the player is still away
         Assert.Equal((13, false), (_asus.Watts, Guard().Changed));
         s.Here();
         Play(s, 5, needs: 10);
@@ -242,7 +242,7 @@ public class PowerTests : InFolder
     [Fact]
     public void A_game_that_ignores_the_limit_is_told_and_keeps_its_watts()
     {
-        var s = Session(new(40, Saving: true));
+        var s = Session(new(40, Auto: true, Saving: true));
         for (double t = 0; t < 6 * 60_000; t += 1000.0 / 115) s.Add(new("g", 1, 1000.0 / 115, 5, 6, false));
         Assert.Equal((true, 25, null), (s.State.Ignored, _asus.Watts, s.Enough));
     }
@@ -264,7 +264,7 @@ public class PowerTests : InFolder
         var s = Session(Saving);
         Play(s, 3, needs: 10);
         Assert.True(_asus.Watts < 25);
-        s.SetPlan(new(60), limit: false);
+        s.SetPlan(new(60, Auto: true), limit: false);
         Assert.Equal((25, 60, null), (_asus.Watts, s.State.Cap, s.State.Watts));
     }
 

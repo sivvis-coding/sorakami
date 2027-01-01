@@ -41,7 +41,7 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
     /// <summary>It goes as far as a mode can, because the game does not hold with less.</summary>
     public bool Low { get; init; }
 
-    /// <summary>The limit of a mode. It goes down by itself to what the game holds.</summary>
+    /// <summary>The limit of a mode. It only goes down by itself if the player has turned the automatic on.</summary>
     /// <param name="hz">What the screen admits.</param>
     public static int LimitOf(PlayMode mode, int hz) => mode == PlayMode.Performance ? Math.Clamp(hz, Advisor.Smooth, GamePlan.HighestTarget) : Advisor.Smooth;
 
@@ -50,7 +50,7 @@ public sealed record Proposal(Goal Goal, GamePlan Plan, IReadOnlyDictionary<Opti
     /// <param name="low">See <see cref="Low"/>.</param>
     public static Proposal For(PlayMode mode, Situation now, int hz, Own own, bool low = false)
     {
-        var then = now with { Plan = now.Plan.At(LimitOf(mode, hz)) with { Auto = true }, Settings = own.Settings, Driver = own.Driver.Or(now.Driver) };
+        var then = now with { Plan = now.Plan.At(LimitOf(mode, hz)), Settings = own.Settings, Driver = own.Driver.Or(now.Driver) };
         if (own.Driver != new DriverState()) then = then with { Plan = then.Plan.And(own.Driver) };
         var what = All(Advisor.For(mode, then, low), null, then) ?? new(Goal.Other, then.Plan, new Dictionary<Option, string>());
         var end = own.Settings.With(what.Set);

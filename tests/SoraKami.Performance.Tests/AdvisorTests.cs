@@ -404,7 +404,7 @@ public class AdvisorTests
         var now = Real(id, 45, Limit.Gpu);
         var own = new Own(now.Settings, new());
         var what = Proposal.Again(now, 120, falls: true, low: false, own);
-        Assert.Equal((120, true, scaling, frames, false), (what.Plan.Target, what.Plan.Auto, what.Set[Option.Upscaler], what.Set[Option.FrameGeneration], what.Low));
+        Assert.Equal((120, false, scaling, frames, false), (what.Plan.Target, what.Plan.Auto, what.Set[Option.Upscaler], what.Set[Option.FrameGeneration], what.Low));
         Assert.Equal(Proposals.At(Level.Medium, now)[Option.Shadows], what.Set[Option.Shadows]); // not the lowest yet
         var then = Done(what, now);
         Assert.Equal((0, false), Again(then, falls: false, low: false)); // it is enough
