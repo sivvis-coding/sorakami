@@ -310,7 +310,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "description": "Where it is in the file. xml: element name, or 'Parent/Name', or 'Parent/@attribute'. ini: 'Section/Key'; the last slash separates them, so '/Script/Game.Settings/bUseVSync' is right. A part of a longer value cannot be reached. json: 'a/b/c'."
+          "description": "Where it is in the file. xml: element name, or 'Parent/Name', or 'Parent/@attribute'. ini: 'Section/Key'; the last slash separates them, so '/Script/Game.Settings/bUseVSync' is right. For one part of a packed value such as (Part=\"x\",Other=1), 'Section/Key/@Part'. json: 'a/b/c'."
         },
         "values": {
           "type": "array",

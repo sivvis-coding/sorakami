@@ -28,6 +28,24 @@
         "on": "True",
         "off": "False"
       },
+      "frameGeneration": {
+        "key": "/Script/CrimsonMoonNG.CMLocalMachineSettings/UserChosenFrameGeneratorSettings/@FeatureID",
+        "values": [
+          "None",
+          "FSRFeatureFrameGenerator"
+        ],
+        "on": "FSRFeatureFrameGenerator",
+        "off": "None"
+      },
+      "upscaler": {
+        "key": "/Script/CrimsonMoonNG.CMLocalMachineSettings/UserChosenUpscalerSettings/@FeatureID",
+        "values": [
+          "None",
+          "FSRFeatureUpscaler"
+        ],
+        "on": "FSRFeatureUpscaler",
+        "off": "None"
+      },
       "renderScale": {
         "key": "ScalabilityGroups/sg.ResolutionQuality",
         "min": 50,
@@ -129,8 +147,11 @@
     ],
     "stutter": [
       {
-        "title": "Activa FSR y la generación de fotogramas, y reinicia el juego",
-        "why": "En el menú del juego, en los gráficos: escalador FSR en Equilibrado y generador de fotogramas FSR. Hasta que no lo cierras y lo abres otra vez, no genera ninguno. La mitad serán generados: se ve más suave, pero el mando responde como con los reales. No le pongas un límite de 60, o los reales serían 30.",
+        "title": "Activa FSR",
+        "why": "Dibuja menos y lo amplía con buena calidad. Lo que más gana es junto con la generación de fotogramas del juego. Si a 1080p aún le falta, ponlo en Rendimiento en el menú del juego.",
+        "set": {
+          "upscaler": "FSRFeatureUpscaler"
+        },
         "when": {
           "limitedBy": "gpu"
         },

@@ -24,12 +24,16 @@ All in the same place, the cathedral with the War Table, which is a heavy one. "
 | Turbo | 720p | Low | Balanced | yes | 92 | 65 |
 | Turbo | 720p | Medium | Balanced | yes | 89 | 63 |
 | Turbo | 1080p | Medium | Balanced | yes | 59 | 51 |
+| Turbo | 1080p | Medium | Performance | yes | 65 | 52 |
+| 25 W, the Turbo of the battery | 1080p | Medium | Performance | yes | 57 | 48 |
+| 25 W, the Turbo of the battery | 1080p | Medium, global illumination and shadows Low | Performance | yes | 60 | 53 |
+| 17 W | 1080p | Medium, global illumination and shadows Low | Performance | yes | 53 | 41 |
 | 17 W | 1080p | Medium | Balanced | yes | 46 | 35 |
 | 17 W | 1080p | Medium | Performance | yes | 51 | 42 |
 | 17 W | 1080p | Low | Performance | yes | 55 | 48 |
 | **17 W** | **720p** | **Medium** | **Balanced** | **yes** | **68** | **54** |
 
-17 W was set through the ASUS driver, as SoraKami does, with the charger in. AFMF and RSR of the driver were not held: some sessions ended with them on. PresentMon does not count the frames of AFMF here.
+17 W and 25 W were set through the ASUS driver, as SoraKami does, with the charger in, so 25 W here is not yet a game played on battery. AFMF and RSR of the driver were not held: some sessions ended with them on. PresentMon does not count the frames of AFMF here.
 
 ## Good to know
 
@@ -39,7 +43,7 @@ All in the same place, the cathedral with the War Table, which is a heavy one. "
 - **The game only sees 1280 x 720 on a 1080p screen with Windows at 150 %.** It does not tell Windows that it knows about scaling. With «Invalidar el comportamiento de PPP alto: Aplicación» in the compatibility settings of its program, it sees 1920 x 1080. `bAllowHighDPIInGameMode` in `Engine.ini` changes nothing.
 - **Do not use 1600 x 900 in full screen:** the window stays where it would be in 1080p and part of the image is out of the screen. The menu did not let the resolution be changed either, only the file.
 - **An `Engine.ini` without virtual shadows, ray tracing and volumetric fog gave nothing:** 87 FPS against 89, at Turbo and 720p. That is what most general Unreal tweaks change, so none is proposed.
-- FSR, its quality and its sharpness are packed inside `UserChosenUpscalerSettings=(...)`, and frame generation inside `UserChosenFrameGeneratorSettings=(...)`. SoraKami cannot reach them: they are changed in the game's menu. All of them can be off, so there is no `alwaysHas`.
+- FSR is packed inside `UserChosenUpscalerSettings=(...)` and frame generation inside `UserChosenFrameGeneratorSettings=(...)`. SoraKami turns both on and off with their `FeatureID`, which is `None` when they are off. The quality of FSR is one level deeper, as `("FSRFeatureUpscaler", 2)` in `QualityLevels`, where SoraKami does not reach: 2 is Balanced and 3 is Performance. It stays as the player has left it in the menu.
 - **The frame rate limit is not mapped.** The game keeps it twice, in `FrameRateLimit` and in `Graphics_FrameRateLimitIndex`. The file had 120 and 3, and it is not known which one rules. Players also report being held at 60 or 120 with the limit off.
 - The resolution scale goes from 50, the one of the game's Low, to 100. The game may allow less.
 - `PlayerSettingsSave.sav`, next to the saved games, names no graphics option in this player's copy.

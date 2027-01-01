@@ -107,7 +107,7 @@ public class ScreenTests
     public void Opening_a_game_goes_to_it_and_shows_how_it_runs()
     {
         using var s = new Stage().Show();
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.StartGame("Full");
         Assert.Equal("Full", s.Game.Name);
         Assert.Equal("Midiendo…", s.Game.Performance.Headline);
@@ -145,7 +145,7 @@ public class ScreenTests
     {
         using var s = new Stage();
         s.Handheld.WithWatts();
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.Hub.MoreOptions = true;
         if (width > 0) s.Show((width, height));
         s.StartGame("Full");
@@ -275,7 +275,7 @@ public class ScreenTests
         using var s = new Stage([Screened]);
         const string Before = "[Video]\nMode=0\nCap=120\nShadows=HIGH\n";
         File.WriteAllText(s.SettingsPath, Before);
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.Show().Press(Pad.A);
         s.Game.Performance.FeelCommand.Execute("Stutter");
         s.Settle();
@@ -297,7 +297,7 @@ public class ScreenTests
         using var s = new Stage([Screened]);
         const string Before = "[Video]\nMode=0\nCap=60\nShadows=HIGH\n";
         File.WriteAllText(s.SettingsPath, Before);
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.StartGame("Full");
         s.ShowWidget();
         while (!s.Widget.OnPerformance) s.Press(Pad.RB);
@@ -385,7 +385,7 @@ public class ScreenTests
         tab.PickCommand.Execute("free");
         Assert.Equal((true, "Calidad, sin límite. Pulsa Calidad otra vez para volver a 60."), (tab.IsQuality, tab.ModeText));
         tab.PickCommand.Execute("most");
-        Assert.Equal((true, true, true), (tab.IsQuality, tab.IsMost, tab.Auto));
+        Assert.Equal((true, true, false), (tab.IsQuality, tab.IsMost, tab.Auto)); // nobody has turned it on
         var graphics = File.ReadAllText(s.SettingsPath);
         tab.PlayCommand.Execute("Quality");
         s.Hub.Tick();
@@ -468,6 +468,7 @@ public class ScreenTests
         var tab = s.Game.Performance;
         tab.PlayCommand.Execute("Quality");
         s.Hub.Tick();
+        tab.ToggleAutoCommand.Execute(null);
         Assert.Equal("Aún no sé a cuántos FPS irá.", tab.PaceText);
         s.StartGame("Full");
         s.Handheld.Capable = 48;
@@ -477,6 +478,8 @@ public class ScreenTests
         s.Hub.Tick();
         tab.Refresh();
         Assert.Matches("^Da para unos (4[6-9]|50) FPS. Automático baja el límite a lo que aguante.$", tab.PaceText);
+        tab.ToggleAutoCommand.Execute(null);
+        Assert.Matches("^Da para unos (4[6-9]|50) FPS: no llegará a 60.$", tab.PaceText);
         tab.PickCommand.Execute("40");
         Assert.Equal("Irá a unos 40 FPS.", tab.PaceText);
         tab.PlayCommand.Execute("Performance"); // with other graphics it has not been played
@@ -559,7 +562,7 @@ public class ScreenTests
         using var s = new Stage();
         s.Handheld.WithWatts();
         s.Show();
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.Press(Pad.A);
         var tab = s.Game.Performance;
         Assert.Equal((true, true, null), (tab.CanSave, tab.HasWatts, tab.WattsText));
@@ -643,6 +646,29 @@ public class ScreenTests
         Assert.Equal("Shadows=Q_MEDIUM", Shadows()); // from the beginning
     }
 
+    /// <summary>A lower limit can take away more than it smooths, so it is theirs to ask for.</summary>
+    [AvaloniaTheory]
+    [InlineData("Performance", 120)] [InlineData("Quality", 60)]
+    public void A_mode_does_not_lower_the_limit_unless_the_player_has_turned_the_automatic_on(string mode, int its)
+    {
+        using var s = new Stage([Pretty]);
+        File.WriteAllText(s.SettingsPath, AsItWas);
+        s.Show().Press(Pad.A);
+        var tab = s.Game.Performance;
+        tab.PlayCommand.Execute(mode);
+        s.Hub.Tick();
+        s.StartGame("Full");
+        s.Handheld.Capable = 48;
+        foreach (var f in s.Handheld.Play(120)) s.Hub.Session!.Add(f);
+        Assert.Equal((false, its), (tab.Auto, s.Hub.Session!.State.Cap));
+
+        tab.ToggleAutoCommand.Execute(null);
+        tab.PlayCommand.Execute(mode);
+        Assert.True(tab.Auto); // picking it again does not turn it off either
+        foreach (var f in s.Handheld.Play(200)) s.Hub.Session!.Add(f);
+        Assert.Equal(40, s.Hub.Session!.State.Cap);
+    }
+
     [AvaloniaFact]
     public void Below_the_lowest_limit_it_is_not_said_to_be_steady()
     {
@@ -651,6 +677,7 @@ public class ScreenTests
         s.Show().Press(Pad.A);
         s.Game.Performance.PlayCommand.Execute("Quality");
         s.Hub.Tick();
+        s.Game.Performance.ToggleAutoCommand.Execute(null);
         s.StartGame("Full");
         s.Handheld.Capable = 25;
         foreach (var f in s.Handheld.Play(60)) s.Hub.Session!.Add(f);
@@ -845,13 +872,13 @@ public class ScreenTests
         Assert.Equal((true, false), (tab.ShowsOther, tab.Other.Open));
         s.Tap(tab.Other.Text);
         Assert.Equal("Ahora estás con el cargador. Esto es para cuando juegues con batería.", tab.Other.When);
-        foreach (var way in new[] { "40", "Automático: sí", "Ahorrar vatios: no" }) s.TapIn<OtherPowerModel>(way);
-        Assert.Equal(("Con batería: 40 FPS, ahorrando vatios", true, false, true), (tab.Other.Text, tab.Other.Is40, tab.Other.Auto, tab.Other.Saving));
+        foreach (var way in new[] { "40", "Automático: no", "Ahorrar vatios: no" }) s.TapIn<OtherPowerModel>(way);
+        Assert.Equal(("Con batería: 40 FPS, ahorrando vatios", true, true, true), (tab.Other.Text, tab.Other.Is40, tab.Other.Auto, tab.Other.Saving));
         s.Shot($"other-{(chosenHere ? "chosen" : "nothing")}");
         Assert.Equal((here, session), (s.Hub.Saved("full").Plan, s.Hub.Session!.State.Cap)); // here everything goes on
 
         Plug(s, battery: true);
-        Assert.Equal((40, false, true, 40), (s.Hub.Saved("full").Plan.Target, s.Hub.Saved("full").Plan.Auto, s.Hub.Saved("full").Plan.Saving, s.Hub.Session!.State.Cap));
+        Assert.Equal((40, true, true, 40), (s.Hub.Saved("full").Plan.Target, s.Hub.Saved("full").Plan.Auto, s.Hub.Saved("full").Plan.Saving, s.Hub.Session!.State.Cap));
         Assert.Equal(chosenHere ? "Con el cargador: 60 FPS" : "Con el cargador: sin límite de FPS", tab.Other.Text);
         Plug(s, battery: false);
         Assert.Equal(here, s.Hub.Saved("full").Plan); // nothing chosen here is a choice too
@@ -1273,7 +1300,7 @@ public class ScreenTests
     public void The_widget_shows_the_open_game_and_everything_in_it_can_be_reached()
     {
         using var s = new Stage();
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.StartGame("Full");
         s.ShowWidget();
         foreach (var f in s.Handheld.Play(43)) s.Hub.Session!.Add(f);
@@ -1421,7 +1448,7 @@ public class ScreenTests
              "settings":{"path":"%LOCALAPPDATA%/Full/config.ini","format":"ini","options":{"frameCap":{"key":"Video/Cap","values":["30","60"]}}}}
             """)]);
         File.WriteAllText(s.SettingsPath, "[Video]\nCap=60\n");
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.Show();
         s.StartGame("Full");
         var window = s.Game.Performance;
@@ -1454,7 +1481,7 @@ public class ScreenTests
     {
         using var s = new Stage().Show();
         s.Handheld.Capable = 90;
-        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60));
+        s.Hub.SetPlan(s.Hub.Games.First(g => g.Profile.Id == "full"), new(60, Auto: true));
         s.StartGame("Full");
         for (int i = 0; i < 5; i++) s.Hub.Tick();
         Assert.Equal("Midiendo…", s.Game.Performance.Headline); // it has not begun

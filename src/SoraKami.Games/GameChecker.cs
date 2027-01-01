@@ -64,7 +64,7 @@ internal sealed class GameChecker(string folder, List<GameError> errors)
         {
             var field = $"settings.options.{Camel(option)}";
             Unless(map.Key.Trim('/', ' ').Length > 0, file, $"{field}.key", "is empty.");
-            Unless(s.Format != SettingsFormat.Ini || map.Key.Contains('/'), file, $"{field}.key", "must be 'Section/Key' in an INI file.");
+            Unless(s.Format != SettingsFormat.Ini || IsIniKey(map.Key), file, $"{field}.key", "must be 'Section/Key' or 'Section/Key/@Part' in an INI file.");
             Unless(s.Format != SettingsFormat.Xml || map.Key.Split('/').Select((p, n) => n > 0 && p.StartsWith('@') ? p[1..] : p).All(IsXmlName), file, $"{field}.key",
                 "must be 'Name', 'Parent/Name' or 'Parent/@attribute' in an XML file.");
             foreach (var v in map.Values ?? []) Unless(OptionMap.IsPlain(v), file, $"{field}.values", $"'{v}' can only have letters, digits, spaces and . _ + -");
@@ -131,6 +131,8 @@ internal sealed class GameChecker(string folder, List<GameError> errors)
     }
 
     private static bool Ordinary(string name) => SafePath.IsOrdinary(name) || name == ".."; // that one has its own message
+
+    private static bool IsIniKey(string key) => key.LastIndexOf("/@", StringComparison.Ordinal) is var at && (at < 0 ? key : at + 2 < key.Length ? key[..at] : "").LastIndexOf('/') > 0;
 
     private static bool IsXmlName(string name)
     {

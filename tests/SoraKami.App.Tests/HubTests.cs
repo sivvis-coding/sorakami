@@ -449,7 +449,7 @@ public class HubTests
         Agree(s, ("limite", "40"));
         s.Hub.SetPlan(Full(s.Hub), s.Hub.PlanOf(Full(s.Hub)) with { Auto = true });
         s.Hub.Undo(Full(s.Hub));
-        Assert.Equal(new GamePlan(60), s.Hub.Saved("full").Plan);
+        Assert.Equal(new GamePlan(60, Auto: true), s.Hub.Saved("full").Plan);
     }
 
     [AvaloniaFact]
@@ -660,7 +660,7 @@ public class HubTests
     {
         using var s = Playing();
         var game = Full(s.Hub);
-        s.Hub.SetPlan(game, new(60));
+        s.Hub.SetPlan(game, new(60, Auto: true));
         Play(s, 225); // it comes down to 40
         Agree(s, ("para", "fluidez"), ("ris", "50"));
         Play(s, 190);
