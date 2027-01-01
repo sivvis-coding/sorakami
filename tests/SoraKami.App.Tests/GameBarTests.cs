@@ -186,7 +186,7 @@ public sealed class GameBarTests
         b.Touch(b.Button("60"));
         double Place(string says) => b.Button(says).TranslatePoint(default, b.Panel.Root!)!.Value.Y;
         var before = (Place("Rendimiento"), Place("Abrir SoraKami"));
-        b.S.Handheld.Amd.State = b.S.Handheld.Amd.State with { Cap = new(true, 1000) };
+        b.S.Handheld.Amd.State = b.S.Handheld.Amd.State with { Cap = new(true, 200) };
         foreach (var f in b.S.Handheld.Play(20)) b.S.Hub.Session!.Add(f);
         b.S.Settle(); b.Look();
         var back = b.Button("Volver a ponerlo");
