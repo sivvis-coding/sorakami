@@ -4,8 +4,11 @@ namespace SoraKami.Performance;
 
 public readonly record struct Setting(bool On, int Value)
 {
-    /// <summary>When both are off, the value makes no difference.</summary>
-    public bool SameEffect(Setting other) => On == other.On && (!On || Value == other.Value);
+    /// <summary>A limit that is on at the most that the driver admits is none, and no other option goes that far.</summary>
+    private bool Acts => On && Value < LiveState.NoCap;
+
+    /// <summary>When neither does anything, the value makes no difference.</summary>
+    public bool SameEffect(Setting other) => Acts == other.Acts && (!Acts || Value == other.Value);
 }
 
 /// <summary>The Radeon driver options SoraKami uses. Null means "not available here" or "do not touch".</summary>

@@ -177,7 +177,7 @@ public class MessageTests
         using var s = new Stage().Show();
         s.Hub.SetPlan(Of(s, "Full"), new(40));
         s.StartGame("Full");
-        s.Handheld.Amd.State = s.Handheld.Amd.State with { Cap = new(true, 1000) };
+        s.Handheld.Amd.State = s.Handheld.Amd.State with { Cap = new(true, 200) };
         foreach (var f in s.Handheld.Play(16)) s.Hub.Session!.Add(f);
         s.Settle();
         Assert.StartsWith("Otro programa ha cambiado el límite de FPS", s.Main.Toast);

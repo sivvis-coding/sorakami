@@ -94,6 +94,27 @@ public class GameSessionTests : InFolder
         Assert.Equal(45, s.State.Cap);
     }
 
+    /// <summary>With the profile of a game, AMD leaves the limit on at the most there is: seen on the ROG Xbox Ally X as a game is opened again.</summary>
+    [Fact]
+    public void A_limit_at_the_most_that_the_driver_admits_is_none_so_ours_goes_in_again()
+    {
+        var s = Session(new(40));
+        _amd.Now = _amd.Now with { Cap = new(true, LiveState.NoCap) };
+        Play(s, 60, 11);
+        Assert.Equal((true, 40, new Setting(true, 40)), (s.Limits, s.State.Cap, _amd.Now.Cap!.Value));
+        s.End();
+        Assert.True(_amd.Now.Cap!.Value.SameEffect(new(false, 60))); // no limit, as before
+    }
+
+    [Fact]
+    public void Without_a_limit_the_most_that_the_driver_admits_is_not_one_of_another_program()
+    {
+        var s = Session(new(Free: true));
+        _amd.Now = _amd.Now with { Cap = new(true, LiveState.NoCap) };
+        Play(s, 60, 31);
+        Assert.Equal((true, ""), (s.Limits, s.State.Message));
+    }
+
     [Theory, InlineData(6), InlineData(0)] // nobody measures while the panel is open, so nobody has noticed
     public void The_limit_of_another_program_is_only_taken_back_when_the_player_asks_for_one(double seconds)
     {
@@ -1091,7 +1112,7 @@ public class GameSessionTests : InFolder
         Play(s, 115, 21);
         Assert.False(s.State.Ignored);
         s = Session(new(40, Auto: true));
-        _amd.Now = _amd.Now with { Cap = new(true, 1000) }; // another program
+        _amd.Now = _amd.Now with { Cap = new(true, 200) }; // another program
         Play(s, 115, 31);
         Assert.Equal((false, false), (s.State.Ours, s.State.Ignored));
     }
