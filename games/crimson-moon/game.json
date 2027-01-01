@@ -4,6 +4,7 @@
   "name": "Crimson Moon",
   "exe": "CrimsonMoonNGSteam-Win64-Shipping.exe",
   "steamAppId": 4317690,
+  "nexusDomain": "crimsonmoon",
   "antiCheat": "unknown",
   "settings": {
     "path": "%LOCALAPPDATA%/CrimsonMoonNG/Saved/Config/Windows/GameUserSettings.ini",
@@ -29,7 +30,7 @@
       },
       "renderScale": {
         "key": "ScalabilityGroups/sg.ResolutionQuality",
-        "min": 60,
+        "min": 50,
         "max": 100,
         "step": 5
       },
@@ -92,6 +93,14 @@
   "recipes": {
     "blurry": [
       {
+        "title": "Haz que el juego vea los 1080p de la pantalla",
+        "why": "Con la escala de Windows al 150 %, el juego cree que la pantalla es de 1280 x 720 y Windows estira la imagen. Busca CrimsonMoonNGSteam-Win64-Shipping.exe, abre Propiedades, Compatibilidad, «Cambiar configuración elevada de PPP» e invalida el escalado: «Aplicación». Cuesta cerca de un tercio de los FPS: con 17 W es mejor quedarse en 720p.",
+        "when": {
+          "realFpsAtLeast": 60
+        },
+        "tested": true
+      },
+      {
         "title": "No bajes la resolución interna del 70 %",
         "why": "Por debajo, el juego dibuja una imagen muy pequeña y la estira. Una guía de PC da el 70 % para equipos justos. Cámbiala en la escala de resolución del juego o en «Más opciones».",
         "source": "https://allthings.how/crimson-moon-best-graphics-settings-for-max-fps-on-pc-and-steam-deck/"
@@ -114,11 +123,19 @@
       },
       {
         "title": "Prueba FSR en el menú del juego",
-        "why": "Está en los gráficos, en el escalador. Empieza por Calidad y, si te faltan FPS, baja a Equilibrado.",
+        "why": "Está en los gráficos, en el escalador. Empieza por Calidad y, si te faltan FPS, baja a Equilibrado. Cierra el juego y ábrelo otra vez para que se note del todo.",
         "source": "https://steammachinelife.com/crimson-moon-steam-machine-settings/"
       }
     ],
     "stutter": [
+      {
+        "title": "Activa FSR y la generación de fotogramas, y reinicia el juego",
+        "why": "En el menú del juego, en los gráficos: escalador FSR en Equilibrado y generador de fotogramas FSR. Hasta que no lo cierras y lo abres otra vez, no genera ninguno. La mitad serán generados: se ve más suave, pero el mando responde como con los reales. No le pongas un límite de 60, o los reales serían 30.",
+        "when": {
+          "limitedBy": "gpu"
+        },
+        "tested": true
+      },
       {
         "title": "Descarga a la gráfica",
         "why": "Pone al mínimo la iluminación global, las sombras, los reflejos y los efectos, como la guía de PC para equipos justos.",
