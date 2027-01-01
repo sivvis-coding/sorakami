@@ -19,10 +19,13 @@ public sealed record Advice(
 /// <param name="Exclusive">It has been seen with the screen for itself.</param>
 /// <param name="Escapes">It has been seen in a window well over our limit.</param>
 /// <param name="Mode">The one the player has picked, as long as nothing has been moved by hand since.</param>
+/// <param name="Memory">What it has needed with the memory shared out as it is now.</param>
+/// <param name="VideoSizes">What can be set apart for the graphics, in MB. Empty or null if it cannot be changed.</param>
 public sealed record Situation(
     GameProfile Game, FrameStats Stats, DriverState Driver, IReadOnlyDictionary<Option, string> Settings, GamePlan Plan,
     IReadOnlyList<string> Helpers, IReadOnlyList<string> Mods, IReadOnlyDictionary<Option, string>? Meanwhile = null,
-    bool Exclusive = false, bool Escapes = false, PlayMode? Mode = null)
+    bool Exclusive = false, bool Escapes = false, PlayMode? Mode = null,
+    MemoryNeed? Memory = null, IReadOnlyList<int>? VideoSizes = null)
 {
     /// <summary>FPS the player wants; null means as many as possible.</summary>
     public int? Target => Plan.Target;
@@ -59,6 +62,7 @@ public static class Advisor
             if (what == Symptom.Blurry) all.AddRange(Sharpen(s));
         }
         all.AddRange(MoreFps(s, asked: symptom == Symptom.Stutter));
+        all.AddRange(Memory(s));
         all.AddRange(Screen(s));
         return all;
     }
@@ -109,6 +113,31 @@ public static class Advisor
         if (!s.Settings.ContainsKey(Option.DynamicResolution) || s.Holder(Option.DynamicResolution) is not null
             || s.Game.Settings?.Options.GetValueOrDefault(Option.DynamicResolution) is not { Values: { } values } map) return null;
         return values.FirstOrDefault(v => v != map.Off && FpsOf(v) == Smooth) is { } best && !s.Is(Option.DynamicResolution, best) ? new() { [Option.DynamicResolution] = best } : null;
+    }
+
+    // --- how the memory is shared out ---
+
+    private const int Step = 2048, LeastVideo = 4096, Ease = 1024; // MB, chosen and not measured. In small steps, because it is for every game
+
+    // Only what has been seen to be missing is asked for, and never taken from where it would be missed.
+    private static IEnumerable<Advice> Memory(Situation s)
+    {
+        if (s.Memory is not { } need || !need.IsFull && !need.IsShort) yield break;
+        const string how = "Se cambia en Armoury Crate, en los ajustes de la GPU, y hay que reiniciar la consola. Vale para todos los juegos, no solo para este.";
+        var sizes = s.VideoSizes ?? [];
+        string now = MemoryNeed.Gb(need.Video), free = MemoryNeed.Gb(need.Free);
+        if (need.IsFull)
+        {
+            int more = need.IsShort ? 0 : sizes.Where(v => v > need.Video && v <= need.Video + Step && need.Free - (v - need.Video) >= MemoryNeed.Little + Ease).DefaultIfEmpty().Max();
+            yield return more > 0
+                ? new($"Sube la VRAM a {MemoryNeed.Gb(more)}", $"Este juego llena los {now} de ahora, y eso puede dar tirones o texturas que tardan en verse. Han quedado libres {free} de RAM, así que hay de dónde sacarlo. {how}")
+                : new("Baja las texturas del juego", $"Llena los {now} de VRAM, y eso puede dar tirones o texturas que tardan en verse. {(sizes.Count > 0 ? $"Subir la VRAM no ayudaría: solo han quedado libres {free} de RAM." : "")}".TrimEnd());
+            yield break;
+        }
+        int less = sizes.Where(v => v < need.Video && v >= need.Video - Step && v >= LeastVideo && v >= need.VideoUsed + Ease).DefaultIfEmpty().Min();
+        yield return less > 0
+            ? new($"Baja la VRAM a {MemoryNeed.Gb(less)}", $"Con este juego solo han quedado libres {free} de RAM, y eso puede dar tirones. De VRAM le sobra: ha usado {MemoryNeed.Gb(need.VideoUsed)} de {now}. {how}")
+            : new("Cierra otros programas", $"Con este juego solo han quedado libres {free} de RAM, y eso puede dar tirones.");
     }
 
     // --- without borders or in exclusive full screen ---

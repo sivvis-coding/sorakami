@@ -610,6 +610,42 @@ public class HubTests
     }
 
     [AvaloniaFact]
+    public void What_a_game_needs_of_the_memory_is_told_while_playing_and_afterwards()
+    {
+        using var s = new Stage().Show();
+        var tab = new GameModel(s.Hub, Full(s.Hub), _ => { }).Performance;
+        s.Hub.Live += tab.Show;
+        s.Handheld.Takes = new(8192, 7900, 6400, 1600, 3900, 5200);
+        bool Advised() => tab.Advice.Any(a => a.Title == "Sube la VRAM a 10 GB");
+        s.StartGame("Full");
+        Assert.Null(tab.MemoryText);
+        for (int i = 0; i < 5; i++) s.Hub.Tick(); // ten seconds
+        Assert.StartsWith("Memoria: el juego ha llegado a 6,3 GB de VRAM", tab.MemoryText);
+        for (int i = 0; i < 5 * 17; i++) s.Hub.Tick();
+        Play(s, 190);
+        Assert.True(Advised());
+        Assert.Contains(Facts.Now(s.Hub), f => f.StartsWith("Memoria: "));
+
+        Close(s);
+        tab.Refresh();
+        Assert.True(Advised());
+        s.Handheld.Takes = s.Handheld.Takes with { Video = 10240 }; // they have done it
+        tab.Refresh();
+        Assert.Equal((false, null), (Advised(), tab.MemoryText));
+    }
+
+    [AvaloniaFact]
+    public void The_memory_is_not_looked_at_with_something_else_in_front()
+    {
+        using var s = new Stage().Show();
+        s.Handheld.Takes = new(8192, 7900, 6400, 1600, 3900, 5200);
+        s.StartGame("Full");
+        s.Handheld.Running.Add(new(99, "C:/other.exe", 1, true, true));
+        for (int i = 0; i < 10; i++) s.Hub.Tick();
+        Assert.Null(s.Hub.Session!.Memory);
+    }
+
+    [AvaloniaFact]
     public void Nor_on_the_FPS_tab_that_it_is_done_when_the_driver_has_refused()
     {
         using var s = Playing();

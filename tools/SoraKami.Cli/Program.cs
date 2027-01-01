@@ -66,6 +66,7 @@ static int ShowStatus()
     var known = KnownGame.From(catalog.Games, steam).ToArray();
     using var amd = Adlx.TryOpen(out _);
     var m = Machine.Now(amd?.Read() ?? new(), amd?.GpuName ?? "", [], null);
+    using var asus = AsusPower.TryOpen();
     Console.WriteLine($"""
         Steam:      {SteamLibrary.SteamFolder() ?? "not installed"}, {steam.Count} games
         Running:    {GameWatcher.Find(known)?.Game.Profile.Name ?? "no game"}, among {GameWatcher.Programs().Count} programs
@@ -74,6 +75,7 @@ static int ShowStatus()
         Screen:     {Machine.RefreshHz()} Hz
         Since boot: {m.HoursSinceBoot} h, {(m.SleptSinceBoot ? "has slept" : "has not slept")}
         Memory:     {m.FreeMemoryMb} MB free
+        For video:  {VideoMemory.Size(amd?.GpuName ?? "")} MB, out of {string.Join(", ", asus?.VideoSizes() ?? [])}
         GPU driver: {m.GpuDriver}
         Helpers:    {(m.Helpers.Count > 0 ? string.Join(", ", m.Helpers) : "none")}
         """);

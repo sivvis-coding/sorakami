@@ -22,7 +22,7 @@ public sealed record Conditions(
 
 public sealed record Session(
     string Game, DateTimeOffset Start, double Minutes, int? ChosenFps, int? FinalCap,
-    FrameStats Stats, Conditions Conditions);
+    FrameStats Stats, Conditions Conditions, MemoryNeed? Memory = null);
 
 /// <summary>One JSON line per play session, on this machine only.</summary>
 public sealed class SessionLog(string path)

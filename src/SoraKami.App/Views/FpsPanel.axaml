@@ -58,6 +58,7 @@
       <v:LimitsPanel />
       <TextBlock Classes="note" IsVisible="{Binding !IsFree}" Text="Automático: si el juego no aguanta los FPS que eliges, los bajo a los que sí, y los vuelvo a subir cuando pueda." />
       <v:GraphicsPanel />
+      <TextBlock Classes="note" LineHeight="20" MinHeight="60" Text="{Binding MemoryText}" IsVisible="{Binding MemoryText, Converter={x:Static ObjectConverters.IsNotNull}}" />
     </StackPanel>
   </StackPanel>
 </UserControl>
