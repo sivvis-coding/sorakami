@@ -427,9 +427,23 @@ public class AdvisorTests
         static Situation At(Situation s, int fps) => s with { Stats = s.Stats with { AvgFps = fps, CapableFps = fps } };
     }
 
+    /// <summary>At 17 W it is all of it together that makes it hold, and what was lower already is no mistake.</summary>
+    [Fact]
+    public void One_press_is_enough_for_Crimson_Moon()
+    {
+        var now = Real("crimson-moon", 45, Limit.Gpu, new() { [Option.Shadows] = "0", [Option.GlobalIllumination] = "2" });
+        now = now with { Driver = Off with { Afmf = new(true, 0), Rsr = new(true, 75) } };
+        var then = Picked(PlayMode.Performance, now);
+        Assert.Equal(("FSRFeatureUpscaler", "0", "1", "1"), (then.Settings[Option.Upscaler], then.Settings[Option.Shadows], then.Settings[Option.GlobalIllumination], then.Settings[Option.Textures]));
+        Assert.False(then.Driver.Rsr?.On); // the game scales by itself
+        then = Picked(PlayMode.Performance, Real("crimson-moon", 45, Limit.Gpu) with { Driver = Off });
+        Assert.Equal(("FSRFeatureFrameGenerator", false), (then.Settings[Option.FrameGeneration], then.Driver.Afmf?.On == true)); // those of the game, and not both
+    }
+
     [Theory]
     [InlineData("nioh-3")]
     [InlineData("stellar-blade")]
+    [InlineData("crimson-moon")]
     public void For_the_image_no_frame_is_made_up_and_the_limit_is_60(string id)
     {
         var on = Games().Single(g => g.Id == id).Settings!.Options[Option.FrameGeneration].On!;

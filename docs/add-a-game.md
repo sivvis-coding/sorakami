@@ -53,7 +53,7 @@ Only `id`, `name` and `exe` are required. Everything else is optional: **a missi
 - **Claude can propose** those values too, except for `preset`, `displayMode`, `hdr`, `frameCap` and `dynamicFps`. Of an option with `on` and `off`, only those two: the others may be for another graphics card. `frameGeneration` without `on` can only be turned off.
 - SoraKami only changes keys that already exist in the player's file. It never adds new ones.
 - **If the game moves one option by itself** when it opens, to give it the value of another one, say which one it follows: `"follows": { "renderScale": "renderScaleMax" }` next to `options`. Without it, undoing would leave that one as the game put it.
-- **Keys** in an INI are `Section/Key`, and the last slash separates them: `/Script/MyGame.MySettings/bUseVSync` is right. Values packed inside another one, like `(bBlur=False,Grain=0)`, cannot be reached: explain those in a recipe instead.
+- **Keys** in an INI are `Section/Key`, and the last slash separates them: `/Script/MyGame.MySettings/bUseVSync` is right. For a value packed inside another one, like `(bBlur=False,Grain=0)`, add its name with an at sign: `Section/Key/@Grain`. What is packed deeper than that cannot be reached: explain it in a recipe instead.
 - `%GAME%` is the folder of the exe. `..` is not allowed, nor are empty folder names or ones that end in a dot or a space.
 - **Values** can only have letters, digits, spaces and `. _ + -`, because they are written into the file as they are. The app shows the player which file each piece of advice changes.
 - Leave out what you do not know. `null` is refused.

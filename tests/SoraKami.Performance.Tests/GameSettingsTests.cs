@@ -126,6 +126,24 @@ public class GameSettingsTests : InFolder
     }
 
     [Fact]
+    public void One_part_of_a_packed_value_changes_and_the_rest_stays()
+    {
+        const string text = "[/Script/G.S]\r\nUp=(Id=\"None\",Levels=((\"A,Id=x)\", 2)),Inner=(Id=\"deep\",Only=1),Grain = 0)\r\nPlain=Id\r\nId=\"out\"\r\n";
+        File.WriteAllText(File_, text);
+        OptionMap Part(string key) => new("/Script/G.S/" + key, ["None", "FSR", "0", "1"]);
+        var s = new GameSettings(new("%GAME%/g.ini", SettingsFormat.Ini, new Dictionary<Option, OptionMap>
+        {
+            [Option.Upscaler] = Part("Up/@Id"), [Option.FilmGrain] = Part("Up/@Grain"),
+            [Option.Shadows] = Part("Up/@Only"), [Option.Effects] = Part("Up/@Levels"), [Option.Textures] = Part("Plain/@Id"), [Option.Terrain] = Part("Gone/@Id"),
+        }), File_, Path.Combine(_root, "store"), () => false);
+        Assert.Equal(new Dictionary<Option, string> { [Option.Upscaler] = "None", [Option.FilmGrain] = "0" }, s.Read()); // what is deeper, or is not packed, is as if it were not there
+        s.Apply(new Dictionary<Option, string> { [Option.Upscaler] = "FSR", [Option.FilmGrain] = "1" });
+        Assert.Equal(text.Replace("None", "FSR").Replace("Grain = 0", "Grain = 1"), File.ReadAllText(File_));
+        s.Restore();
+        Assert.Equal(text, File.ReadAllText(File_));
+    }
+
+    [Fact]
     public void Another_file_of_the_same_game_has_its_own_way_back()
     {
         var s = Make(SettingsFormat.Xml, Xml);

@@ -82,7 +82,7 @@ public sealed record SettingsFile(
     IReadOnlyDictionary<Option, string>? WithEveryChange = null, IReadOnlyDictionary<Option, Option>? Follows = null);
 
 /// <summary>Where an option lives in the settings file and what it accepts: a list of values, or a range.</summary>
-/// <param name="Key">XML: element name or path. INI: "Section/Key". JSON: "a/b/c".</param>
+/// <param name="Key">XML: element name or path. INI: "Section/Key" or "Section/Key/@Part". JSON: "a/b/c".</param>
 /// <param name="On">Value that turns it on. With several, the one to recommend.</param>
 /// <param name="Off">Value that means "off".</param>
 public sealed record OptionMap(

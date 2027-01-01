@@ -82,11 +82,13 @@ internal sealed class XmlSettings : ISettingsFormat
     private static string Escape(string v) => v.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;").Replace("'", "&apos;");
 }
 
-/// <summary>Key: "Section/Key". The section may contain slashes, as in Unreal's files.</summary>
+/// <summary>Key: "Section/Key", or "Section/Key/@Part" for one of a packed value, as in Unreal's (Part="x",Other=1). The section may contain slashes.</summary>
 internal sealed class IniSettings : ISettingsFormat
 {
     public Spot? Find(string text, string key)
     {
+        string? part = null;
+        if (key.LastIndexOf("/@", StringComparison.Ordinal) is > 0 and var at) (key, part) = (key[..at], key[(at + 2)..]);
         int cut = key.LastIndexOf('/');
         string section = key[..cut], name = key[(cut + 1)..];
         string current = "";
@@ -102,9 +104,36 @@ internal sealed class IniSettings : ISettingsFormat
             {
                 var value = line[(eq + 1)..];
                 int lead = value.Length - value.TrimStart().Length;
-                return new(i + eq + 1 + lead, value.Trim().Length, value.Trim().ToString(), v => v);
+                var whole = new Spot(i + eq + 1 + lead, value.Trim().Length, value.Trim().ToString(), v => v);
+                return part is null ? whole : Inside(whole, part);
             }
             i = end + 1;
+        }
+        return null;
+    }
+
+    // Only what is right inside: a part may have others of its own with the same name. One that is not a plain value is as if it were not there.
+    private static Spot? Inside(Spot whole, string part)
+    {
+        var text = whole.Value;
+        if (text is not ['(', .., ')']) return null;
+        for (int from = 1, i = 1, depth = 0, quoted = 0; i < text.Length; i++)
+        {
+            if (text[i] == '"') quoted ^= 1;
+            if (quoted == 1) continue;
+            if (text[i] == '(') depth++;
+            bool last = text[i] == ')' && depth-- == 0;
+            if (!last && (text[i] != ',' || depth > 0)) continue;
+            var piece = text[from..i];
+            if (piece.IndexOf('=') is > 0 and var eq && piece[..eq].Trim().Equals(part, StringComparison.OrdinalIgnoreCase))
+            {
+                var value = piece[(eq + 1)..].Trim();
+                int start = from + eq + 1 + piece[(eq + 1)..].Length - piece[(eq + 1)..].TrimStart().Length;
+                if (value is ['"', .., '"'] && value.Length > 1) (value, start) = (value[1..^1], start + 1);
+                return value.AsSpan().IndexOfAny('(', ')', '"') >= 0 ? null : new(whole.Start + start, value.Length, value, v => v);
+            }
+            if (last) break;
+            from = i + 1;
         }
         return null;
     }
