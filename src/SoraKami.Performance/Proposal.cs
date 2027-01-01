@@ -314,13 +314,17 @@ public static class Proposals
         if (map.Off is { } off && map.Same(value, off)) return "no";
         if (map is { Off: not null, Values.Count: 2 }) return "sí";
         if (option == Option.FrameCap) return Advisor.FpsOf(value) is < int.MaxValue and var fps ? $"{fps}" : "sin límite";
-        if (double.TryParse(value, CultureInfo.InvariantCulture, out var number))
+        if (!IsLevel(map, value) && double.TryParse(value, CultureInfo.InvariantCulture, out var number))
             return number.ToString("0.##", CultureInfo.GetCultureInfo("es-ES")) + (option is Option.RenderScale or Option.RenderScaleMin or Option.RenderScaleMax ? " %" : "");
         return Word(map, value);
     }
 
+    /// <summary>Unreal writes its levels of quality as 0, 1, 2 and 3, from low to epic.</summary>
+    private static bool IsLevel(OptionMap map, string value) => map is { Off: null, Values: ["0", "1", "2", "3"] } && map.Values.Contains(value);
+
     private static string Word(OptionMap map, string value)
     {
+        if (IsLevel(map, value)) return Ranks[value[0] - '0' + (int)Level.Low];
         // Some games put the same long word before all of them.
         int common = map.Values?.Where(v => v != value).Select(v => v.Zip(value).TakeWhile(c => c.First == c.Second).Count()).DefaultIfEmpty(0).Min() ?? 0;
         var word = value[(value.LastIndexOf('_', Math.Max(0, common - 1)) + 1)..];

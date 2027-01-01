@@ -1,0 +1,95 @@
+{
+  "$schema": "../../schemas/trophies.schema.json",
+  "trophies": {
+    "NEW_ACHIEVEMENT_1_0": {
+      "name": "Prologue"
+    },
+    "NEW_ACHIEVEMENT_1_1": {
+      "name": "First Death of Many"
+    },
+    "NEW_ACHIEVEMENT_1_2": {
+      "name": "Perfect Parry"
+    },
+    "NEW_ACHIEVEMENT_1_3": {
+      "name": "Let’s Nexus"
+    },
+    "NEW_ACHIEVEMENT_1_4": {
+      "name": "Slay Together"
+    },
+    "NEW_ACHIEVEMENT_1_5": {
+      "name": "Angelic"
+    },
+    "NEW_ACHIEVEMENT_1_6": {
+      "name": "Meet Mereda"
+    },
+    "NEW_ACHIEVEMENT_1_7": {
+      "name": "Fully Loaded"
+    },
+    "NEW_ACHIEVEMENT_1_8": {
+      "name": "Level 5"
+    },
+    "NEW_ACHIEVEMENT_1_9": {
+      "name": "Level 10"
+    },
+    "NEW_ACHIEVEMENT_1_10": {
+      "name": "Level 20"
+    },
+    "NEW_ACHIEVEMENT_1_11": {
+      "name": "Level 30"
+    },
+    "NEW_ACHIEVEMENT_1_12": {
+      "name": "The Forsaken Streets"
+    },
+    "NEW_ACHIEVEMENT_1_13": {
+      "name": "Archspire Cathedral"
+    },
+    "NEW_ACHIEVEMENT_1_14": {
+      "name": "Abraxas Stone of Rot"
+    },
+    "NEW_ACHIEVEMENT_1_15": {
+      "name": "Ramshorn Keep"
+    },
+    "NEW_ACHIEVEMENT_1_16": {
+      "name": "Shoreditch"
+    },
+    "NEW_ACHIEVEMENT_1_17": {
+      "name": "Abraxas Stone of War"
+    },
+    "NEW_ACHIEVEMENT_1_18": {
+      "name": "Elk Grove Academy"
+    },
+    "NEW_ACHIEVEMENT_1_19": {
+      "name": "Abraxas Stone of Arcana"
+    },
+    "NEW_ACHIEVEMENT_1_20": {
+      "name": "Victory"
+    },
+    "NEW_ACHIEVEMENT_1_21": {
+      "name": "Gajov Make Strong"
+    },
+    "NEW_ACHIEVEMENT_1_22": {
+      "name": "Great Soul Reclaimer"
+    },
+    "NEW_ACHIEVEMENT_1_23": {
+      "name": "Lore Champion"
+    },
+    "NEW_ACHIEVEMENT_1_24": {
+      "name": "Blessed"
+    },
+    "NEW_ACHIEVEMENT_1_25": {
+      "name": "Slayer"
+    },
+    "NEW_ACHIEVEMENT_1_26": {
+      "name": "Infernal Slayer"
+    },
+    "NEW_ACHIEVEMENT_1_27": {
+      "name": "No Deaths"
+    },
+    "NEW_ACHIEVEMENT_1_28": {
+      "name": "Hellish"
+    },
+    "NEW_ACHIEVEMENT_1_29": {
+      "name": "Completionist"
+    }
+  }
+}
