@@ -1,4 +1,5 @@
 using Microsoft.Gaming.XboxGameBar;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
@@ -46,6 +47,8 @@ internal sealed partial class App : Application
         }
     }
 
+    /// <summary>Game Bar takes the focus from what it has just brought, some 85 ms later, although the buttons still get here. That is not the player leaving.</summary>
+    private static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
     private const string Lost = "Toca aquí para usar el mando.";
     private static readonly Size Fits = new(480, 400); // as in Package.appxmanifest
     private const string Off = "SoraKami no está encendido. Enciéndelo aquí, y el panel sale solo.";
@@ -60,6 +63,7 @@ internal sealed partial class App : Application
         var panel = new Panel(() => _widget?.Visible ?? Window.Current.Visible);
         var told = new TextBlock { Text = "Buscando a SoraKami…", TextWrapping = TextWrapping.Wrap, FontSize = 18 };
         bool there = false, asked = false, active = true;
+        long came = Stopwatch.GetTimestamp();
         var claude = new Button { Content = "Claude (botón Vista)", FontSize = 15, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(10, 0, 10, 8), IsTabStop = false };
         var turnOn = new Button { Content = "Encender SoraKami", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
         var without = new StackPanel { Padding = new(20), Spacing = 16, Children = { told, turnOn } };
@@ -108,13 +112,19 @@ internal sealed partial class App : Application
         };
         if (_widget is { } bar)
         {
-            bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, panel.Beat);
+            bar.VisibleChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
+            {
+                if (bar.Visible) (active, came) = (true, Stopwatch.GetTimestamp());
+                panel.Beat();
+            });
             bar.RequestedThemeChanged += async (_, _) => await panel.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.Normal, () => frame.RequestedTheme = bar.RequestedTheme);
         }
         Window.Current.Closed += (_, _) => { mind.Stop(); panel.Close(); }; // there is room for one
         Window.Current.Activated += (_, e) =>
         {
-            active = e.WindowActivationState != global::Windows.UI.Core.CoreWindowActivationState.Deactivated;
+            bool here = e.WindowActivationState != global::Windows.UI.Core.CoreWindowActivationState.Deactivated;
+            if (!here && Stopwatch.GetElapsedTime(came) < Settling) return;
+            active = here;
             if (active) Hold(); else panel.Left();
         };
 

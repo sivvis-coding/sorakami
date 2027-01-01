@@ -37,6 +37,9 @@ public sealed class GameBarPanel : IPadPlace
     private BarView? _view;
     private bool _sent; // and the widget has yet to say that it has it
     private TimeSpan? _left;
+    private TimeSpan _came;
+    /// <summary>Game Bar takes the focus from what it has just brought, some 85 ms later, although the buttons still get there. That is not the player leaving.</summary>
+    internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
 
     /// <param name="show">Takes a picture to the widget.</param>
     public GameBarPanel(Func<int, int, ReadOnlyMemory<byte>, Task> show, Func<TopLevel>? root = null)
@@ -76,7 +79,7 @@ public sealed class GameBarPanel : IPadPlace
             case PanelSays.Hidden: Go(); break;
             case PanelSays.Got: _sent = false; break;
             case var _ when !IsShown || _root is null: break;
-            case PanelSays.Away: Model.Away(); break;
+            case PanelSays.Away: if (Clock() - _came >= Settling) Model.Away(); break;
             case PanelSays.Press when Enum.IsDefined((Pad)act.A): _keys!.Tick((Pad)act.A); Look(); break;
             case PanelSays.Scroll: _keys!.Scroll(act.A); Look(); break;
             case PanelSays.Tap: Touch(new(act.A, act.B)); Look(); break;
@@ -118,7 +121,7 @@ public sealed class GameBarPanel : IPadPlace
         if (IsShown) return; // it is said again and again
         Coming();
         IsShown = true;
-        (_last, _sent, _left) = ([], false, null);
+        (_last, _sent, _left, _came) = ([], false, null, Clock());
         Model.InGameBar(true);
         Model.Appear();
         _view?.IsVisible = true;
