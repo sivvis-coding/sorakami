@@ -370,6 +370,25 @@ public class AdvisorTests
         Assert.DoesNotContain(Option.Shadows, Proposals.At(Level.Medium, now, atMost: true)); // they were off
     }
 
+    /// <summary>Unreal writes 0, 1, 2 and 3. Any other list of numbers says nothing about quality.</summary>
+    [Fact]
+    public void The_numbers_of_Unreal_are_levels_too()
+    {
+        var game = GameProfile.Generic("G", "g.exe", null) with
+        {
+            Settings = new("%GAME%/a.ini", SettingsFormat.Ini, new Dictionary<Option, OptionMap>
+            {
+                [Option.Shadows] = new("a", ["0", "1", "2", "3"]), [Option.Textures] = new("b", ["0", "1", "2"]), [Option.Effects] = new("c", ["0", "1", "2", "3"], Off: "0"),
+            }),
+        };
+        Situation With(string shadows) => At(60, Limit.Cap, game, settings: new() { [Option.Shadows] = shadows, [Option.Textures] = "1", [Option.Effects] = "1" });
+        foreach (var (level, value) in new[] { (Level.Low, "0"), (Level.Medium, "1"), (Level.High, "2"), (Level.Highest, "3") })
+            Assert.Equal([new(Option.Shadows, value)], Proposals.At(level, With("4"))); // also from one that is not on the list
+        Assert.Empty(Proposals.At(Level.Medium, With("0"), atMost: true));
+        Assert.Equal(["bajo", "medio", "alto", "muy alto", "4"], new[] { "0", "1", "2", "3", "4" }.Select(v => Proposals.Knobs(With(v)).Single(k => k.Option == Option.Shadows).Now));
+        Assert.Equal("1", Proposals.Knobs(With("0")).Single(k => k.Option == Option.Textures).Now);
+    }
+
     private static Situation Real(string id, int fps, Limit limit, Dictionary<Option, string>? but = null, string[]? mods = null)
     {
         var game = Games().Single(g => g.Id == id);
