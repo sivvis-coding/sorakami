@@ -36,6 +36,12 @@ public interface IHandheld : IDisposable
     /// <inheritdoc cref="FrameCapture.Start"/>
     IDisposable Measure(int process, Action<Frame> frame, Action<string, string?> stopped);
     Conditions Now(IReadOnlyList<string> mods, string? gameBuild);
+    /// <inheritdoc cref="VideoMemory.Of"/>
+    MemoryUse? Memory(int process);
+    /// <inheritdoc cref="VideoMemory.Size"/>
+    int? VideoMb { get; }
+    /// <inheritdoc cref="AsusPower.VideoSizes"/>
+    IReadOnlyList<int> VideoSizes { get; }
     IReadOnlyList<string> Helpers();
     int RefreshHz();
     bool OnBattery { get; }
@@ -119,6 +125,8 @@ public sealed class WindowsHandheld : IHandheld
         _pictures = new(_http, Path.Combine(DataFolder, "pictures"), SteamLibrary.SteamFolder());
         _permission = new(Path.Combine(DataFolder, "permission-granted"));
         _speech = new(_http, Path.Combine(DataFolder, "voice"));
+        VideoMb = VideoMemory.Size(_amd?.GpuName ?? "");
+        VideoSizes = _asus?.VideoSizes() ?? [];
         // With its library beside it, it has just been built here: it is not the one that is downloaded.
         var me = File.Exists(Path.Combine(AppContext.BaseDirectory, "SoraKami.dll")) ? null : Environment.ProcessPath;
         Updates = new(_http, Facts.Version, me, Path.Combine(DataFolder, "update"), Starts);
@@ -161,6 +169,9 @@ public sealed class WindowsHandheld : IHandheld
     public IDisposable Measure(int process, Action<Frame> frame, Action<string, string?> stopped) =>
         FrameCapture.Start(process, Path.Combine(DataFolder, "bin"), frame, stopped);
     public Conditions Now(IReadOnlyList<string> mods, string? gameBuild) => Machine.Now(Driver?.Read() ?? new(), _amd?.GpuName ?? "", mods, gameBuild);
+    public MemoryUse? Memory(int process) => VideoMb is { } all ? VideoMemory.Of(process, all) : null;
+    public int? VideoMb { get; }
+    public IReadOnlyList<int> VideoSizes { get; }
     public IReadOnlyList<string> Helpers() => Machine.Helpers();
     public int RefreshHz() => Machine.RefreshHz();
     public bool OnBattery => Machine.OnBattery;

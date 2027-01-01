@@ -11,8 +11,6 @@ public static partial class Machine
     public static Conditions Now(DriverState driver, string gpuName, IReadOnlyList<string> mods, string? gameBuild)
     {
         GetSystemPowerStatus(out var power);
-        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-        GlobalMemoryStatusEx(ref memory);
         QueryInterruptTime(out ulong all);
         QueryUnbiasedInterruptTime(out ulong awake);
         return new(
@@ -21,11 +19,19 @@ public static partial class Machine
             GpuDriver: DriverVersion(gpuName) ?? "?",
             HoursSinceBoot: (int)TimeSpan.FromMilliseconds(Environment.TickCount64).TotalHours,
             SleptSinceBoot: TimeSpan.FromTicks((long)(all - Math.Min(all, awake))) > TimeSpan.FromMinutes(1),
-            FreeMemoryMb: (long)(memory.Available >> 20),
+            FreeMemoryMb: FreeMemoryMb(),
             Driver: driver,
             Helpers: Helpers(),
             GameMods: mods,
             GameBuild: gameBuild);
+    }
+
+    /// <summary>Of what is not set apart for the graphics.</summary>
+    public static int FreeMemoryMb()
+    {
+        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        GlobalMemoryStatusEx(ref memory);
+        return (int)(memory.Available >> 20);
     }
 
     /// <summary>False too if Windows does not know.</summary>
@@ -66,14 +72,22 @@ public static partial class Machine
     {
         try
         {
-            using var cards = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
-            foreach (var name in cards?.GetSubKeyNames().Where(n => n.All(char.IsDigit)) ?? [])
-            {
-                using var card = cards!.OpenSubKey(name);
-                if (card?.GetValue("DriverDesc") as string == gpuName) return card.GetValue("DriverVersion") as string;
-            }
+            using var card = Card(gpuName);
+            return card?.GetValue("DriverVersion") as string;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { } // no reason to stop measuring
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; } // no reason to stop measuring
+    }
+
+    /// <summary>What Windows has written down of a graphics card, or null.</summary>
+    internal static RegistryKey? Card(string gpuName)
+    {
+        using var cards = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+        foreach (var name in cards?.GetSubKeyNames().Where(n => n.All(char.IsDigit)) ?? [])
+        {
+            var card = cards!.OpenSubKey(name);
+            if (card?.GetValue("DriverDesc") as string == gpuName) return card;
+            card?.Dispose();
+        }
         return null;
     }
 

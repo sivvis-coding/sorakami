@@ -15,6 +15,15 @@ Turns frames into decisions: how the game runs, what limits it, which cap it can
 
 As the game opens, the options that another program has put back are sent once more. Later, only those that the plan has turned off, and once each time that the player comes to the game: the profiles of other programs turn them on again minutes after that. The player is told. If they go to another program and change them twice, they stay; without going anywhere nobody can tell them from a profile. A limit that is not ours is left alone.
 
+## How the memory is shared out
+
+The console has one memory for everything, and a part of it is set apart for the graphics. `MemoryNeed` keeps the most that a game has needed of each part, looked at every ten seconds while it is being played, and goes with its `Session`. `Advisor` recommends a change only when one part has been missing in a quarter of at least three minutes, in steps of 2 GB at most, and never takes it from where it would be missed:
+
+- **More for the graphics,** if their part was 90 % full and the game was taking 1 GB or more of the rest, as long as 2.5 GB would still be free. If not, lower textures.
+- **Less for the graphics,** if less than 1.5 GB was free of the rest, as long as the most that was used of their part still fits with 1 GB to spare. If not, closing other programs.
+
+The player changes it in Armoury Crate, and the console has to start again, so it is for every game: nothing here changes it. Those numbers are chosen, not measured: **still to be tried** whether a game runs better after following the advice.
+
 ## The limit of the driver does not hold every game
 
 The limit is AMD's Frame Rate Target Control, and AMD only offers it [in exclusive full screen](https://www.amd.com/en/products/software/adrenalin/frtc.html), from 30 to 200 FPS, with DirectX 9 to 12 and Vulkan. [ADLX](https://github.com/GPUOpen-LibrariesAndSDKs/ADLX/blob/main/SDK/Include/I3DSettings.h) says "in full-screen applications". Without borders it may work or not.

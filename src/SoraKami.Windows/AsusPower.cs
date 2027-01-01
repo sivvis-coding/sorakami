@@ -15,8 +15,8 @@ namespace SoraKami.Windows;
 /// </summary>
 public sealed unsafe partial class AsusPower : IPower, IDisposable
 {
-    private const uint Call = 0x0022240C, Set = 0x53564544; // DEVS
-    private const uint ModeDevice = 0x00120075, Sustained = 0x001200A3, Slow = 0x001200A0, Fast = 0x001200C1;
+    private const uint Call = 0x0022240C, Set = 0x53564544, Get = 0x53545344; // DEVS and DSTS
+    private const uint ModeDevice = 0x00120075, Sustained = 0x001200A3, Slow = 0x001200A0, Fast = 0x001200C1, VideoDevice = 0x000600C4;
     private const int LeastSlow = 14, LeastFast = 19;
 
     private readonly SafeFileHandle _driver;
@@ -95,6 +95,31 @@ public sealed unsafe partial class AsusPower : IPower, IDisposable
         fixed (byte* to = asked, from = said)
             if (!DeviceIoControl(_driver, Call, to, 16, from, 16, out _, 0) || BinaryPrimitives.ReadUInt32LittleEndian(said) != 1)
                 throw new PowerException("La consola no me deja cambiar los vatios. Los dejo como estaban.");
+    }
+
+    /// <summary>What can be set apart for the graphics, in MB. It is only read: to change it, the console has to start again. Empty if it does not say.</summary>
+    public IReadOnlyList<int> VideoSizes()
+    {
+        Span<byte> asked = stackalloc byte[16], said = stackalloc byte[1024];
+        said.Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(asked, Get);
+        BinaryPrimitives.WriteUInt32LittleEndian(asked[4..], 8);
+        BinaryPrimitives.WriteUInt32LittleEndian(asked[8..], VideoDevice);
+        BinaryPrimitives.WriteUInt32LittleEndian(asked[12..], 0);
+        fixed (byte* to = asked, from = said)
+            return DeviceIoControl(_driver, Call, to, 16, from, 1024, out _, 0) ? Sizes(said) : [];
+    }
+
+    /// <summary>First how many there are, with what they are; then the one there is now, and the list, where the first one is none.</summary>
+    internal static IReadOnlyList<int> Sizes(ReadOnlySpan<byte> said)
+    {
+        const uint Here = 0x10000, InHalves = 0x20000, Broken = 0x80000;
+        uint state = BinaryPrimitives.ReadUInt32LittleEndian(said);
+        if ((state & Here) == 0 || (state & Broken) != 0) return [];
+        var sizes = new List<int>();
+        for (int i = 1; i < (state & 0xFFFF) && 8 + i * 2 <= said.Length; i++)
+            if (BinaryPrimitives.ReadUInt16LittleEndian(said[(6 + i * 2)..]) is > 0 and var size) sizes.Add((state & InHalves) != 0 ? size * 512 : size);
+        return sizes;
     }
 
     public void Dispose() => _driver.Dispose();

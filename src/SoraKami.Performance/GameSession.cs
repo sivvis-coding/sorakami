@@ -446,12 +446,17 @@ public sealed class GameSession
     /// <summary>Average FPS of the last windows, oldest first.</summary>
     public IReadOnlyList<double> Recent(int count) { lock (_lock) return [.. _history.TakeLast(count).Select(w => w.Stats.AvgFps)]; }
 
+    /// <summary>What it has needed up to now. Null while nobody has looked.</summary>
+    public MemoryNeed? Memory { get; private set; }
+    /// <summary>For whoever looks at the memory, every <see cref="MemoryNeed.EverySeconds"/> while the game is being played.</summary>
+    public void Use(MemoryUse now) { lock (_lock) Memory = MemoryNeed.Of(now, Memory); }
+
     public Session Snapshot()
     {
         lock (_lock)
         {
             var all = Overall;
-            return new(_game, _start, all.Seconds / 60, _plan.Target, State.Cap, all, _conditions() with { Watts = _watts?.Watts });
+            return new(_game, _start, all.Seconds / 60, _plan.Target, State.Cap, all, _conditions() with { Watts = _watts?.Watts }, Memory);
         }
     }
 

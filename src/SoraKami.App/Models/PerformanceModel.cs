@@ -53,7 +53,7 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
     private readonly Action<string> _say;
     private readonly Action _showMods;
     private FrameStats _stats = FrameStats.Empty;
-    private (SavedGame, bool, bool, bool, int?) _seen; // the last time that everything was looked at
+    private (SavedGame, bool, bool, bool, int?, (bool?, bool?)) _seen; // the last time that everything was looked at
 
     [ObservableProperty] public partial string Headline { get; private set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Short))] public partial string Detail { get; private set; } = "";
@@ -197,10 +197,11 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
         Describe(live);
         OnPropertyChanged(nameof(WattsText));
         OnPropertyChanged(nameof(PaceText));
+        OnPropertyChanged(nameof(MemoryText));
         if (first) Refresh(); else CatchUp();
     }
 
-    private (SavedGame, bool, bool, bool, int?) Now => (_hub.Saved(_game.Profile.Id) with { ExePath = null }, Session?.State.Ours != false, Session?.State.Screen == ScreenMode.Exclusive, Session?.Escapes == true, Session?.Sent);
+    private (SavedGame, bool, bool, bool, int?, (bool?, bool?)) Now => (_hub.Saved(_game.Profile.Id) with { ExePath = null }, Session?.State.Ours != false, Session?.State.Screen == ScreenMode.Exclusive, Session?.Escapes == true, Session?.Sent, Session?.Memory is var m ? (m?.IsFull, m?.IsShort) : default);
 
     /// <summary>What has been chosen may have been changed from another window, or from another part of this one.</summary>
     public void CatchUp() { if (Now != _seen) Refresh(); }
@@ -293,6 +294,9 @@ public sealed partial class PerformanceModel : ObservableObject, ILimits
             _ => null,
         }
         : _hub.Saved(_game.Profile.Id).Enough is { } enough ? $"La última vez bastaron {enough.Watts} W para ir a {enough.Fps} FPS." : null;
+
+    /// <summary>What the game has needed. It is for whoever wants to see more.</summary>
+    public string? MemoryText => _hub.MemoryOf(_game)?.Text;
 
     /// <summary>What there is with the charger, or without it, when it is not the same.</summary>
     public string? OtherText => _hub.Saved(_game.Profile.Id) is { Other: { } other } saved && (other.Target, other.Saving) != (saved.Plan.Target, saved.Plan.Saving) ? Other.Text : null;

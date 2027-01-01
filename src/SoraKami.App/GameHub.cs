@@ -398,13 +398,20 @@ public sealed class GameHub : IDisposable
         var agreed = game.Profile.Settings.After(saved.Restore ? Try(() => SettingsOf(game)?.Read(restored: true)) ?? own : own, saved.Later);
         var stats = session?.Going ?? (Log.Read(game.Profile.Id) is [.., var last] ? last.Stats : FrameStats.Empty);
         return new(game.Profile, stats, driver, agreed, plan, Handheld.Helpers(), Try(() => ModIds(game)) ?? [], own,
-            session?.State.Screen == ScreenMode.Exclusive, session?.Escapes == true, saved.Mode);
+            session?.State.Screen == ScreenMode.Exclusive, session?.Escapes == true, saved.Mode, MemoryOf(game), Handheld.VideoSizes);
 
         T? Try<T>(Func<T?> read) where T : class
         {
             try { return read(); }
             catch (Exception e) when (Trouble.Expected(e)) { say(Trouble.Text(e)); return null; }
         }
+    }
+
+    /// <summary>What a game has needed this time or, until that says something, the last one. With another share of the memory it would be something else.</summary>
+    public MemoryNeed? MemoryOf(KnownGame game)
+    {
+        var now = SessionOf(game)?.Memory;
+        return now is { IsEnough: true } ? now : Log.Read(game.Profile.Id).LastOrDefault(s => s.Memory is not null)?.Memory is { } last && last.Video == Handheld.VideoMb ? last : now;
     }
 
     /// <summary>How a game would be without any mode.</summary>
@@ -648,7 +655,7 @@ public sealed class GameHub : IDisposable
     /// <summary>Looks for games every two seconds until told to stop. Nothing that goes wrong may end it.</summary>
     public async Task Watch(CancellationToken stop)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(TickSeconds));
         try
         {
             do
@@ -661,12 +668,16 @@ public sealed class GameHub : IDisposable
         catch (OperationCanceledException) { }
     }
 
+    private const int TickSeconds = 2;
+    private int _ticks;
     public void Tick()
     {
         Turn();
         bool changed = true;
         // Slow, so nobody waits for it. And what cannot be seen is not being played, though it is in the folder of a game.
         var programs = Active is null ? Handheld.Programs().Where(p => p.HasWindow || p.InFront).ToArray() : [];
+        // The same with this.
+        var (at, use) = (_running?.ProcessId, Active is not null && ++_ticks % (MemoryNeed.EverySeconds / TickSeconds) == 0 && _running is { } one ? Handheld.Memory(one.ProcessId) : null);
         lock (_lock)
         {
             if (_running is not { } running)
@@ -693,6 +704,7 @@ public sealed class GameHub : IDisposable
                     OpenAgain(open: true);
                     if (away) Session?.Away(panel);
                     else Session?.Here(covered: PanelOpen);
+                    if (!away && use is not null && at == running.ProcessId) Session?.Use(use);
                     if (!away && _measuring is null && _measureFailures is > 0 and < 3) StartMeasuring();
                     // Nobody looks at a launcher for a minute, so this is the program that mods go beside.
                     if (!away && ++_looks % 15 == 0) Session?.OnScreen(Handheld.RefreshHz());

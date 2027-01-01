@@ -54,6 +54,7 @@ public static class Facts
                 facts.AddRange(Waiting(hub.Saved(game.Profile.Id)));
                 if (all.Conditions.GameMods.Count > 0) facts.Add($"Mods: {string.Join(", ", all.Conditions.GameMods)}");
                 if (all.Conditions.ModsByHand is { Count: > 0 } byHand) facts.Add($"Mods puestos a mano: {string.Join(", ", byHand)}");
+                if (session.Memory is { } need) facts.Add(need.Text);
                 facts.AddRange(Machine(all.Conditions));
             }
             else facts.AddRange(["Ningún juego abierto", .. Machine(hub.Handheld.Now([], null))]);

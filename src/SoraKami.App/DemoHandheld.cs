@@ -91,6 +91,7 @@ public sealed class DemoHandheld : IHandheld
     {
         var d = new DemoHandheld { ByItself = true };
         d.WithWatts();
+        d.Takes = new(8192, 7900, 6400, 1600, 3900, 5200);
         d.Pictures = new SteamPictures(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, Path.Combine(d.DataFolder, "pictures"), null).Find;
         var games = GameCatalog.Load(GameHub.BuiltInGames()).Games.Where(g => g.SteamAppId is not null).OrderByDescending(g => g.Mods.Count).ToArray();
         foreach (var g in games) d.Library.Add(new(g.SteamAppId!.Value, g.Name, Path.Combine(d.DataFolder, g.Id), null));
@@ -130,6 +131,11 @@ public sealed class DemoHandheld : IHandheld
     public Task<byte[]?> Picture(int appId) => Pictures(appId);
     public (bool Open, Program? Front) Look(int process) => (Running.Any(p => p.Id == process), Running.LastOrDefault(p => p.InFront));
     public Conditions Now(IReadOnlyList<string> mods, string? gameBuild) => new(OnBattery, PowerMode, "demo", 1, false, 8000, Amd.State, [], mods, gameBuild);
+    /// <summary>What the pretend game and the rest take. Null, as where Windows does not say it.</summary>
+    public MemoryUse? Takes { get; set; }
+    public MemoryUse? Memory(int process) => Takes;
+    public int? VideoMb => Takes?.Video;
+    public IReadOnlyList<int> VideoSizes { get; set; } = [512, .. Enumerable.Range(1, 16).Select(gb => gb * 1024)];
     /// <summary>Programs that are open and help the game, or get in its way.</summary>
     public List<string> Helping { get; } = [];
     public IReadOnlyList<string> Helpers() => Helping;
