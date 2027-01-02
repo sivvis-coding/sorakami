@@ -344,11 +344,37 @@ public sealed class GameBarTests
         Assert.True(b.Pictures.Count > sent);
     }
 
+    [AvaloniaFact]
+    public void What_Game_Bar_does_as_it_brings_it_does_not_cut_who_has_called_it_to_talk()
+    {
+        using var b = new Bar();
+        var now = TimeSpan.Zero;
+        b.Panel.Clock = () => now;
+        b.S.Handheld.Voice.Speed = 1;
+        foreach (var later in new[] { TimeSpan.Zero, TimeSpan.FromMinutes(1) }) // and each time that it comes
+        {
+            now = later;
+            b.Come();
+            b.Press(Pad.Y);
+            b.S.Until(() => b.S.Handheld.Voice.IsOpen);
+            now += TimeSpan.FromMilliseconds(85);
+            b.Say(PanelSays.Away);
+            Assert.True(b.Model.Hearing);
+            now += GameBarPanel.Settling;
+            b.Say(PanelSays.Away); // now they have gone
+            Assert.False(b.Model.Hearing);
+            b.Say(PanelSays.Hidden);
+        }
+    }
+
     [AvaloniaTheory, InlineData(PanelSays.Hidden), InlineData(PanelSays.Away)]
     public void Nobody_is_listened_to_once_it_is_not_looked_at(PanelSays goes)
     {
         using var b = new Bar();
+        var now = TimeSpan.Zero;
+        b.Panel.Clock = () => now;
         b.Come();
+        now += GameBarPanel.Settling;
         b.S.Handheld.Voice.Speed = 1;
         b.Press(Pad.Y);
         b.S.Until(() => b.S.Handheld.Voice.IsOpen);
